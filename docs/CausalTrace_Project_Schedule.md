@@ -1,0 +1,498 @@
+# CausalTrace — Full Project Schedule & Progress Tracker
+
+**Project:** A root-cause debugger for multi-agent AI systems using counterfactual replay
+**Team size:** 4 (BE-AI&DS)
+**Duration:** 8–10 months
+**Doc purpose:** Single source of truth for scope + progress. Update task statuses as you go, then paste this whole doc back into a conversation and ask "here's where I am, what's next" — the task IDs and statuses give enough structure to pick up exactly where you left off.
+
+---
+
+## How to Use This Document
+
+- Every task has an ID like `CT-1.3.2` (Phase.Week-group.Task). IDs never change once assigned — if you add a task later, append it rather than renumbering.
+- Status values: `Not Started` · `In Progress` · `Blocked` · `Done` · `Skipped`
+- Mark a task done by changing `[ ]` to `[x]` **and** updating its Status field — both, so it's readable as a checklist and greppable as a status field.
+- `Owner:` is blank — assign initials (e.g. `AK`) per task during team planning.
+- `Notes:` is for blockers, decisions made, or links to PRs/commits — keep it short, one line.
+- The **Progress Summary** table at the top is the only part you need to hand-update yourself; everything else is source of truth.
+- When you bring this back to Claude, mention which Phase/Week you're in and paste any sections with `In Progress` or `Blocked` items — that's enough context to get unstuck without re-explaining the project.
+
+---
+
+## Progress Summary
+
+*(Update this table manually as phases close — it's your at-a-glance dashboard)*
+
+| Phase | Description | Target Months | Status | % Complete |
+|---|---|---|---|---|
+| Phase 0 | Setup & Planning | Pre-M1 | Not Started | 0% |
+| Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Not Started | 0% |
+| Phase 2 | Causal / counterfactual replay engine | M3–M4 | Not Started | 0% |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | Not Started | 0% |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
+| Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
+
+---
+
+## Legend
+
+- 🔴 High risk item (see Risk Tracker at the end)
+- 📄 Produces a written artifact (doc, report, paper section)
+- 🧪 Has a testing/validation component
+
+---
+
+## PHASE 0 — Setup & Planning (Pre-Month 1)
+
+### 0.1 Team & Process
+- [ ] `CT-0.1.1` Assign roles (backend/causal-engine owner, ML/classifier owner, frontend owner, docs/paper owner) — rotate as needed but have a default owner per area
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.1.2` Set up project management board (Trello/Notion/Jira/GitHub Projects) mirroring this doc's phases
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.1.3` Set up weekly sync cadence + decide async communication channel (Slack/Discord)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.1.4` Set up shared drive/folder for papers, meeting notes, figures
+  Status: Not Started | Owner: | Notes:
+
+### 0.2 Repository & Environment
+- [ ] `CT-0.2.1` Create GitHub repo, add `.gitignore`, `LICENSE`, initial `README.md`
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.2` Define branch strategy (e.g. `main` protected, feature branches, PR review required)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.3` Set up repo folder skeleton: `agents/`, `instrumentation/`, `causal_engine/`, `classifier/`, `explain/`, `api/`, `dashboard/`, `tests/`, `docs/`, `data/`
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.4` Python environment setup (venv/poetry), pin base dependencies (`langchain`, `fastapi`, `networkx`, `sqlalchemy`, `psycopg2-binary`, `pytest`)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.5` Node/React environment setup for dashboard (create app, base deps: `react`, `d3`, `axios`)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.6` Docker + docker-compose skeleton (postgres service stubbed in, api service stubbed in)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.7` CI pipeline skeleton (GitHub Actions: lint + test on PR)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.8` Decide LLM provider(s) for explanation generation + counterfactual generation, get API keys, set up secrets management (`.env`, not committed)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.2.9` Budget/cost check for LLM API usage across the full project (rough estimate of call volume during dev + eval)
+  Status: Not Started | Owner: | Notes:
+
+### 0.3 Literature Review 📄
+- [ ] `CT-0.3.1` Read & summarize: *Which Agent Causes Task Failures and When?* (ICML 2025)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.2` Read & summarize: *AgenTracer* (arXiv 2025)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.3` Read & summarize: *Automatic Failure Attribution and Critical Step Prediction via Causal Inference* (AAAI 2026)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.4` Read & summarize: *From Flat Logs to Causal Graphs* (arXiv Feb 2026)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.5` Read & summarize: *AgentTrace: Causal Graph Tracing for Root Cause Analysis* (ICLR 2026 workshop)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.6` 🔴 Deep read: *Causal Agent Replay* (arXiv 2026) — closest competitor, near-identical mechanism. Document exactly how our design will differ before finalizing architecture
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.7` Read & summarize: *Anomaly Detection and RCA in Cloud-Native Environments Using LLMs and Bayesian Networks* (IEEE Access 2025) — best IEEE journal anchor
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.8` Read & summarize: *LLM and AI agents for autonomous systems: survey* (IEEE Access 2025) — context/survey citation
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.9` 📄 Write consolidated literature review doc with a differentiation table (our approach vs. each prior-art item)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.3.10` Patent landscape check against 2025–2026 prior art before committing to any patent claim later
+  Status: Not Started | Owner: | Notes:
+
+### 0.4 Scoping & Architecture Doc 📄
+- [ ] `CT-0.4.1` Write finalized problem statement + scope doc (what's in v1, what's explicitly deferred)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.4.2` Draft system architecture doc covering all 5 layers (instrumentation, causal engine, failure classifier, explanation generator, dashboard)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.4.3` Define trace/DAG data model (nodes, edges, attributes) on paper before writing schema code
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-0.4.4` Decide toy pipeline design: which 5 agent roles, what task domain (e.g. a QA pipeline, a customer-support pipeline), what "correct" output looks like
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## PHASE 1 — Foundation: Instrumentation, Toy Pipeline, Trace Storage (Months 1–2)
+
+### 1.1 Toy Multi-Agent Pipeline
+- [ ] `CT-1.1.1` Implement `planner` agent (stub or small LLM call)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.2` Implement `retriever` agent (simple vector/keyword lookup over a small fixed corpus)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.3` Implement `tool-caller` agent (calls 1–2 fake/mock tools with structured args)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.4` Implement `critic` agent (checks intermediate output against a simple rubric)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.5` Implement `executor` agent (produces final output)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.6` Wire the 5 agents into a single sequential pipeline runnable end-to-end
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.7` 🧪 Write 3–5 "golden" test cases where the pipeline should produce a known-correct output
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.8` Build deliberate failure injection: hallucinated tool argument scenario
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.9` Build deliberate failure injection: schema mismatch scenario
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.10` Build deliberate failure injection: stale retrieval scenario
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.1.11` Build deliberate failure injection: context truncation scenario
+  Status: Not Started | Owner: | Notes:
+
+### 1.2 Instrumentation Layer
+- [ ] `CT-1.2.1` Design instrumentation interface (decorator or context manager) that wraps any agent call
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.2` Capture per-call: input, output, tool calls, token usage, timestamp, latency
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.6` Build NetworkX DAG object from a captured trace
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.2.7` Sanity-check DAG visually (simple `networkx.draw` or print) on 2–3 real pipeline runs
+  Status: Not Started | Owner: | Notes:
+
+### 1.3 Trace Storage
+- [ ] `CT-1.3.1` Design Postgres schema: `runs`, `nodes`, `edges` tables (+ indices on run_id)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.3.2` Set up SQLAlchemy models matching the schema
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.3.3` Write persistence layer: save a completed trace (DAG) to Postgres
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.3.4` Write retrieval layer: load a trace back into a NetworkX DAG from Postgres by run_id
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.3.5` 🧪 Round-trip test: save a trace, reload it, confirm structure matches
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.3.6` Docker-compose Postgres service running locally, confirm persistence survives container restart (via volume)
+  Status: Not Started | Owner: | Notes:
+
+### 1.4 Basic API Layer
+- [ ] `CT-1.4.1` FastAPI app skeleton with health-check endpoint
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.4.2` `POST /runs` — trigger a pipeline run (with optional injected failure type) and store the trace
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.4.3` `GET /runs` — list all runs with status/timestamp/duration
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.4.4` `GET /runs/{id}` — return full trace/DAG for one run
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.4.5` 🧪 API tests for the above 3 endpoints
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.4.6` Basic API auth (API key or token) even if minimal, so it's not an afterthought later
+  Status: Not Started | Owner: | Notes:
+
+### 1.5 Phase 1 Wrap-up
+- [ ] `CT-1.5.1` 📄 Write short internal doc: "how to run the toy pipeline + inspect a trace" (onboarding doc for teammates)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.5.2` Team review: confirm trace schema is sufficient for Phase 2's replay needs before moving on
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.5.3` Milestone demo: run pipeline, inject a failure, show the stored trace/DAG (no replay yet)
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## PHASE 2 — Causal / Counterfactual Replay Engine (Months 3–4)
+
+### 2.1 Core Replay Mechanism
+- [ ] `CT-2.1.1` Design the intervention interface: given a node, produce a "corrected" substitute output
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.1.2` Implement "corrected output" generation via LLM call constrained to the node's expected schema
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.1.3` Implement downstream re-execution: given a substituted node output, rerun every downstream agent using it
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.1.4` Implement outcome comparison: does the final output become "correct" after intervention? (define correctness check per test case)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.1.5` 🧪 Manual end-to-end test: single node substitution on a known-bad trace, confirm outcome flips to correct
+  Status: Not Started | Owner: | Notes:
+
+### 2.2 Side-Effect Safety 🔴
+- [ ] `CT-2.2.1` Identify every tool call in the toy pipeline with real-world side effects (even mocked ones)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.2.2` Build a sandboxed/mock execution mode that intercepts tool calls during replay and never performs the real action
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.2.3` 🧪 Test: confirm replay mode never triggers a real side effect, only mocked ones
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.2.4` 📄 Document the safety guarantee clearly (for both engineering and the eventual paper)
+  Status: Not Started | Owner: | Notes:
+
+### 2.3 Blame Scoring (all nodes)
+- [ ] `CT-2.3.1` Generalize single-node replay into "try every node, one at a time" loop
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.3.2` Define blame score formula (e.g. normalized outcome-improvement per node, structural-causal-model-style)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.3.3` Implement blame score computation across a full trace
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.3.4` 🧪 Validate blame scores against hand-labeled ground truth on the 4 injected-failure scenarios (1.1.8–1.1.11) — does the injected-failure node get the highest score?
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.3.5` Handle edge cases: multiple contributing nodes, no node fixes the outcome, ties
+  Status: Not Started | Owner: | Notes:
+
+### 2.4 CLI / Dev Tooling
+- [ ] `CT-2.4.1` Build a CLI command to manually trigger a replay on a given run_id and print blame scores
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.4.2` Store replay results (per-node blame scores, corrected outputs) back to Postgres, linked to the original run
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.4.3` `POST /runs/{id}/replay` API endpoint wrapping the CLI logic
+  Status: Not Started | Owner: | Notes:
+
+### 2.5 Phase 2 Wrap-up
+- [ ] `CT-2.5.1` 🧪 Run full blame-scoring pipeline across all 4 injected-failure scenarios + all golden test cases (no false positives on correct runs)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.5.2` 📄 Write up causal engine design + validation results as an internal doc (this becomes the Methods section skeleton later)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-2.5.3` Milestone demo: trigger replay via API, show blame scores per node for a failed run
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## PHASE 3 — Failure Classifier, Explanation Generator, Dashboard v1 (Months 5–6)
+
+### 3.1 Failure Classifier
+- [ ] `CT-3.1.1` Define failure-type taxonomy (hallucinated tool arg, schema mismatch, stale retrieval, context truncation, + "other")
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.2` Generate/label a training dataset (synthetic runs with known failure types, expand beyond the original 4 scenarios)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.3` Feature engineering: what per-node features feed the classifier (blame score, output diff features, node type, etc.)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.4` Train baseline classifier (gradient boosting / lightgbm)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.5` 🧪 Evaluate accuracy/F1 per failure class, identify weakest class
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.6` (Optional/stretch) Try a small GNN variant, compare against gradient boosting baseline
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.1.7` Integrate classifier into the replay pipeline (tag each node with predicted failure type)
+  Status: Not Started | Owner: | Notes:
+
+### 3.2 Explanation Generator
+- [ ] `CT-3.2.1` Design prompt template that takes ONLY causal-test outputs (blame scores, before/after outcome, failure type) as input — no raw logs
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.2.2` Implement explanation generator call (small LLM) producing plain-language root-cause explanation
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.2.3` 🔴 Build guardrails against hallucinated claims: explanation must reference only fields present in the causal test result
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.2.4` 🧪 Human eval pass: read 10–15 generated explanations, flag any unsupported claims
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.2.5` `POST /runs/{id}/explain` API endpoint
+  Status: Not Started | Owner: | Notes:
+
+### 3.3 Dashboard Scaffold
+- [ ] `CT-3.3.1` React app setup, routing (`/`, `/runs/:id`)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.3.2` Base layout, design tokens (colors incl. red/gray blame scale, green/red success/danger), typography
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.3.3` API client layer (axios) wired to backend endpoints
+  Status: Not Started | Owner: | Notes:
+
+### 3.4 Screen 1 — Trace List
+- [ ] `CT-3.4.1` Table of all runs: status, timestamp, duration
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.4.2` Row click navigates to Screen 2
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.4.3` Basic filtering/sorting (by status, date)
+  Status: Not Started | Owner: | Notes:
+
+### 3.5 Screen 2 — Trace Detail / Flow Bar
+- [ ] `CT-3.5.1` DAG layout left-to-right using D3.js
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.5.2` Color/label nodes by blame score (red = high blame, gray = low)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.5.3` "Root cause" card rendering the generated explanation below the flow bar
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.5.4` "View [agent] inputs" button → navigates to Screen 3 (stub for now)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.5.5` "Replay with fix" button → triggers live replay via API, updates view on completion
+  Status: Not Started | Owner: | Notes:
+
+### 3.6 Full-Stack Packaging
+- [ ] `CT-3.6.1` docker-compose covering postgres + api + frontend, single `docker-compose up` bring-up
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.6.2` 🧪 Fresh-machine test: clone repo, `docker-compose up`, confirm the whole stack works with zero manual steps
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-3.6.3` 📄 Update README with setup instructions matching the fresh-machine test
+  Status: Not Started | Owner: | Notes:
+
+### 3.7 Phase 3 Wrap-up
+- [ ] `CT-3.7.1` Milestone demo: full flow from run list → trace detail → colored DAG → root-cause explanation → replay-with-fix
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## PHASE 4 — Drill-Down Panel, Evaluation, Refinement (Months 7–8)
+
+### 4.1 Screen 3 — Agent Drill-Down Panel
+- [ ] `CT-4.1.1` Show flagged agent's exact input
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.2` Side-by-side "Actual output" (red/danger) vs "Corrected output" (green/success)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.3` Supporting metadata display (e.g. document index date for retrieval nodes)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.4` "Why the wrong output was picked" mechanism card
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.5` "Trace downstream effect" action — shows how the bad output propagated
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.6` "Suggest a fix" action
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.1.7` Wire Screen 2 → Screen 3 navigation fully (replace stub from 3.5.4)
+  Status: Not Started | Owner: | Notes:
+
+### 4.2 Evaluation Dataset 🔴
+- [ ] `CT-4.2.1` Decide dataset strategy: public (AgentBench/WebArena traces) vs. self-constructed vs. both
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.2.2` If public: adapt AgentBench/WebArena traces into our trace schema
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.2.3` If self-built: expand injected-failure scenarios to a larger, more varied set (target: 50–100+ labeled runs)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.2.4` Ground-truth labeling: which node actually caused each failure, what type
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.2.5` Hold out a test split not used during classifier training (3.1.2)
+  Status: Not Started | Owner: | Notes:
+
+### 4.3 Evaluation & Metrics 🧪
+- [ ] `CT-4.3.1` Blame-attribution accuracy: does the top-blamed node match ground truth?
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.3.2` Failure classifier precision/recall per class on held-out set
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.3.3` Explanation quality: human eval rubric (accuracy, groundedness, clarity) scored by team members blind to which run is which
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.3.4` Replay runtime/cost benchmarking (time + LLM cost per full-trace blame scoring)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.3.5` Compare against a naive baseline (e.g. "blame the last node" or "blame node with lowest critic score") to demonstrate causal method adds value
+  Status: Not Started | Owner: | Notes:
+
+### 4.4 Refinement
+- [ ] `CT-4.4.1` Refine blame score formula based on 4.3.1 results
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.4.2` Retrain/tune classifier based on 4.3.2 results
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.4.3` Iterate explanation prompt based on 4.3.3 findings
+  Status: Not Started | Owner: | Notes:
+
+### 4.5 QA & Hardening
+- [ ] `CT-4.5.1` Full bug bash across dashboard + API (assign each team member a section to break)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.5.2` Performance test with larger/deeper DAGs (10+ nodes, longer pipelines)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.5.3` Security pass: API auth, secrets not leaked in logs/frontend, dependency vulnerability scan
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.5.4` Error handling review: what happens on LLM API failure, malformed trace, replay timeout
+  Status: Not Started | Owner: | Notes:
+
+### 4.6 Phase 4 Wrap-up
+- [ ] `CT-4.6.1` 📄 Write up evaluation results as an internal report (becomes the paper's Results section skeleton)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-4.6.2` Milestone demo: full 3-screen flow including drill-down, with real evaluation numbers to cite
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## PHASE 5 — Paper, Polish, Pitch, Buffer (Months 9–10)
+
+### 5.1 Paper Writing 📄
+- [ ] `CT-5.1.1` Finalize target venue (IEEE Access / IEEE Transactions — per A.9, open lane identified)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.2` Paper outline: Abstract, Intro, Related Work, Method, Experiments, Results, Discussion, Limitations, Conclusion
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.3` Write Introduction (motivation from A.3, problem statement from A.2)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.4` Write Related Work using the differentiation table from `CT-0.3.9`; explicitly distinguish from *Causal Agent Replay*
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.5` Write Method section (architecture, causal engine, classifier, explanation generator) from internal design docs
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.6` Write Experiments section (dataset, metrics, baseline comparison) from `CT-4.6.1`
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.7` Write Results + Discussion, including honest treatment of limitations/failure cases
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.8` Create figures: architecture diagram, DAG visualization screenshot, blame-score results chart, dashboard screenshots
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.9` Format to IEEE template (LaTeX or Word template per target venue)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.10` Internal review pass (all 4 team members read full draft)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.11` Advisor/faculty review pass
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.12` Revise based on feedback, finalize references list (all prior-art + IEEE citations from `CT-0.3`)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.1.13` Submit to target venue
+  Status: Not Started | Owner: | Notes:
+
+### 5.2 Demo & Deployment Polish
+- [ ] `CT-5.2.1` Deploy a stable demo instance (cloud VM or free-tier hosting) separate from dev environment
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.2.2` Seed the demo instance with a curated set of interesting failure traces (good storytelling examples)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.2.3` Write demo script (2–3 minute walkthrough hitting all 3 screens)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.2.4` UI polish pass: consistent spacing, loading states, empty states, error states
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.2.5` Record a backup demo video in case of live-demo failure during evaluation/defense
+  Status: Not Started | Owner: | Notes:
+
+### 5.3 Pitch Materials (if pursuing startup angle)
+- [ ] `CT-5.3.1` Pitch deck: problem, "Datadog but for figuring out why your AI agents fail" framing, market, demo, roadmap
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.3.2` One-pager summarizing product + traction/validation so far
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.3.3` Sketch Future Scope narrative: fleet-wide pattern detection, LangChain/CrewAI/AutoGen plugin integration (per A.13)
+  Status: Not Started | Owner: | Notes:
+
+### 5.4 Documentation
+- [ ] `CT-5.4.1` Final README: setup, architecture overview, how to run, how to reproduce eval results
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.4.2` API documentation (OpenAPI/Swagger, auto-generated from FastAPI is fine — just verify it's complete)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.4.3` Architecture doc finalized for submission/report (diagram + written walkthrough of all 5 layers)
+  Status: Not Started | Owner: | Notes:
+
+### 5.5 Buffer & Final Presentation
+- [ ] `CT-5.5.1` Buffer week(s) for outstanding bugs found during polish
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.5.2` Presentation slides for academic defense/evaluation (distinct from pitch deck — emphasize novelty, rigor, results)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.5.3` Full team rehearsal of defense presentation + demo
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-5.5.4` Final submission package assembled (paper, code repo link, demo link/video, presentation)
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## Cross-Cutting Tasks (ongoing throughout all phases)
+
+- [ ] `CT-X.1` Weekly team sync + progress update against this doc
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-X.2` Keep test coverage growing alongside features (not just at the end)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-X.3` Keep README/setup docs in sync with actual repo state after every phase
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-X.4` Track LLM API spend monthly against the Phase 0 budget estimate
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-X.5` Maintain a running "decisions log" (architecture choices + why) — saves re-litigating decisions later and feeds directly into the paper's Method section
+  Status: Not Started | Owner: | Notes:
+
+---
+
+## Risk Tracker
+
+*(Sourced from Section A.11 of the project brief — revisit monthly)*
+
+| Risk | Likelihood | Impact | Mitigation | Status |
+|---|---|---|---|---|
+| Counterfactual replay accidentally triggers real side effects (emails, payments, etc.) | Medium | High | Sandboxed/mocked execution mode (`CT-2.2.*`) built before any real-tool integration | Not Started |
+| Explanation generator hallucinates claims not established by the causal test | Medium | High | Strict prompt constraints + guardrails (`CT-3.2.3`) + human eval pass (`CT-3.2.4`) | Not Started |
+| No suitable public benchmark available / self-built dataset takes longer than planned | Medium | Medium | Start dataset work early (`CT-4.2.*` overlaps Phase 3, don't wait for Month 7) | Not Started |
+| Prior art (*Causal Agent Replay*) too close to differentiate cleanly | Low–Medium | High | Deep read + written differentiation early (`CT-0.3.6`), revisit before paper writing | Not Started |
+| Blame scoring formula doesn't generalize past the 4 seed failure scenarios | Medium | Medium | Validate on expanded dataset in Phase 4, not just original 4 scenarios | Not Started |
+
+---
+
+## Appendix — Feature Checklist (mapped to Architecture Layers from the Brief)
+
+Quick cross-reference so you can sanity-check nothing from the original architecture (A.5–A.8) got dropped along the way.
+
+- [ ] Instrumentation layer (wraps agent calls, logs to DAG) → `CT-1.2.*`
+- [ ] Causal engine (counterfactual replay, blame scoring) → `CT-2.*`
+- [ ] Failure classifier (per-node failure type tagging) → `CT-3.1.*`
+- [ ] Explanation generator (plain-language, causally-grounded) → `CT-3.2.*`
+- [ ] Dashboard Screen 1 — Trace list → `CT-3.4.*`
+- [ ] Dashboard Screen 2 — Flow bar / DAG + root cause card → `CT-3.5.*`
+- [ ] Dashboard Screen 3 — Agent drill-down → `CT-4.1.*`
+- [ ] Docker packaging / deployment → `CT-3.6.*`, `CT-5.2.1`
+- [ ] Evaluation against benchmark/self-built dataset → `CT-4.2.*`, `CT-4.3.*`
+- [ ] Paper → `CT-5.1.*`
+- [ ] Startup pitch materials (optional track) → `CT-5.3.*`

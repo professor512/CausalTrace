@@ -13,7 +13,7 @@ causally-grounded explanation instead of a wall of raw logs.
 ## Status
 
 🚧 Early development (Phase 0 — Setup & Planning). See
-[`CausalTrace_Project_Schedule.md`](./CausalTrace_Project_Schedule.md) for the
+[`docs/CausalTrace_Project_Schedule.md`](./docs/CausalTrace_Project_Schedule.md) for the
 full task-level roadmap and progress tracker.
 
 ## Why
@@ -73,9 +73,13 @@ data/
 
 ## Project Docs
 
-- [Project Schedule & Progress Tracker](./CausalTrace_Project_Schedule.md) — single source of truth for scope, task IDs, and status
-- Architecture doc — coming in `CT-0.4.2`
-- Literature review & differentiation table — coming in `CT-0.3.9`
+- [Project Schedule & Progress Tracker](./docs/CausalTrace_Project_Schedule.md) — single source of truth for scope, task IDs, and status
+- Architecture doc — coming in `CT-0.4.2` (`docs/architecture.md`)
+- Literature review & differentiation table — coming in `CT-0.3.9` (`docs/literature-review.md`)
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for branch strategy, PR workflow, and commit conventions.
 
 ## Team
 
