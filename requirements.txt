@@ -1,0 +1,18 @@
+# CausalTrace — base runtime dependencies
+# Pinned exact versions (as of Aug 2026). Bump deliberately, not ad-hoc —
+# note any bump in the decisions log (CT-X.5).
+#
+# NOTE on langchain: pinned to the 1.x line (current stable). This is a
+# major-version jump from the 0.3.x line a lot of older tutorials/examples
+# use — API surface (imports, LCEL, memory, etc.) differs. If the team
+# wants to follow 0.3.x-era docs/examples, swap to langchain==0.3.30
+# instead and say so in the decisions log.
+
+fastapi==0.141.1
+uvicorn[standard]==0.52.0
+langchain==1.3.14
+networkx==3.6.1
+sqlalchemy==2.0.51
+psycopg2-binary==2.9.12
+pydantic==2.13.4
+python-dotenv==1.2.2
