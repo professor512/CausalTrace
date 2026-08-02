@@ -51,7 +51,17 @@ jobs:
 
       - name: Test (pytest)
         if: steps.has_python.outputs.present == 'true'
-        run: pytest -q
+        # Exit code 5 = "no tests collected" — expected until CT-1.1.7 adds
+        # real tests. Treat that specific case as a pass; any other non-zero
+        # exit code (actual failures/errors) still fails the job.
+        run: |
+          pytest -q
+          code=$?
+          if [ $code -eq 5 ]; then
+            echo "No tests collected yet — treating as pass for now."
+            exit 0
+          fi
+          exit $code
 
   # ---------------------------------------------------------------------
   # Frontend: React dashboard (dashboard/)
