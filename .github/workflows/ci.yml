@@ -1,0 +1,97 @@
+name: CI
+
+# Runs on every PR targeting main, and on pushes to main (post-merge sanity check).
+# This is a SKELETON: jobs are wired up now so CT-0.1.1 branch protection can
+# require them as status checks later, even before there's much code to lint/test.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  # ---------------------------------------------------------------------
+  # Backend: Python (agents/, instrumentation/, causal_engine/, classifier/,
+  # explain/, api/, tests/)
+  # ---------------------------------------------------------------------
+  python-lint-test:
+    name: Python — lint & test
+    runs-on: ubuntu-latest
+    # Skip cleanly if there's no Python code yet instead of failing the run
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Check for Python project
+        id: has_python
+        run: |
+          if [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.has_python.outputs.present == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          pip install ruff pytest
+
+      - name: Lint (ruff)
+        if: steps.has_python.outputs.present == 'true'
+        run: ruff check .
+
+      - name: Test (pytest)
+        if: steps.has_python.outputs.present == 'true'
+        run: pytest -q
+
+  # ---------------------------------------------------------------------
+  # Frontend: React dashboard (dashboard/)
+  # ---------------------------------------------------------------------
+  frontend-lint-test:
+    name: Dashboard — lint & test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check for dashboard project
+        id: has_frontend
+        working-directory: .
+        run: |
+          if [ -f dashboard/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node
+        if: steps.has_frontend.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dependencies
+        if: steps.has_frontend.outputs.present == 'true'
+        run: npm ci
+
+      - name: Lint (eslint)
+        if: steps.has_frontend.outputs.present == 'true'
+        run: npm run lint --if-present
+
+      - name: Test
+        if: steps.has_frontend.outputs.present == 'true'
+        run: npm test --if-present -- --watchAll=false
