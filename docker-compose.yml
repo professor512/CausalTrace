@@ -1,0 +1,60 @@
+# CausalTrace — local dev stack (CT-0.2.6)
+#
+# What this file does: describes two containers (services) and how they
+# connect. Run `docker-compose up` and both start together, on a private
+# network Docker creates for you, able to reach each other by service
+# name (e.g. the api container connects to postgres at host "postgres",
+# not "localhost").
+#
+# This is a STUB: postgres has no real schema yet (comes in CT-1.3.1),
+# and the api has no real endpoints yet (comes in CT-1.4.*). The point
+# right now is just: does the whole stack come up cleanly?
+
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: causaltrace-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-causaltrace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-causaltrace}
+      POSTGRES_DB: ${POSTGRES_DB:-causaltrace}
+    ports:
+      # host_port:container_port — lets you connect from outside Docker
+      # too (e.g. a local DB GUI) at localhost:5432 if you want to peek in.
+      - "5432:5432"
+    volumes:
+      # Named volume = data survives container restarts/rebuilds.
+      # Without this, wiping the container wipes your database.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-causaltrace}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: causaltrace-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-causaltrace}:${POSTGRES_PASSWORD:-causaltrace}@postgres:5432/${POSTGRES_DB:-causaltrace}
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mounts your local ./api folder into the container, so code edits
+      # on your machine show up instantly inside the container (paired
+      # with --reload in the Dockerfile CMD). No rebuild needed for
+      # ordinary code changes — only when requirements.txt changes.
+      - ./api:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
