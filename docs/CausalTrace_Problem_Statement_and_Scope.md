@@ -2,7 +2,7 @@
 
 **Task:** `CT-0.4.1`
 **Status:** Draft for team review → finalize before `CT-0.4.2` (architecture doc)
-**Owner:** _fill in_
+**Owner:** _Karan Salunkhe_
 **Last updated:** _fill in on merge_
 
 ---
