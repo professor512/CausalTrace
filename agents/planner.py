@@ -27,7 +27,9 @@ Design notes tying this to other project docs:
 
 from __future__ import annotations
 
+import json
 import re
+import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
@@ -161,19 +163,102 @@ def rule_based_plan(query: str) -> PlannerOutput:
     )
 
 
-def llm_based_plan(query: str, llm_client) -> PlannerOutput:
-    """Extension point for CT-0.2.8's provider decision.
+# Prompt for the LLM-backed planner. Deliberately does NOT ask the model to
+# echo back the raw query — we already have it in code, so asking for it
+# back would just be one more thing that could come back malformed.
+_PLANNER_PROMPT_TEMPLATE = """You are the planner agent in an e-commerce \
+customer-support pipeline. Read the customer's query and classify it.
 
-    `llm_client` is expected to expose a `.complete(prompt: str) -> str`
-    method returning JSON matching PLANNER_OUTPUT_SCHEMA. Left unimplemented
-    (raises) until a provider is chosen — callers should use
-    `plan(query)` below, which falls back to the rule-based path when no
-    client is supplied, rather than calling this directly.
+query_type must be exactly one of:
+- "order_status": asking where an order is / its current status
+- "return_eligibility": asking whether a specific order can be returned
+- "policy_question": asking about return/refund policy in general, no \
+specific order referenced
+- "refund": asking for a refund to be issued on a specific order
+- "unknown": doesn't clearly fit any of the above
+
+needs_order_lookup: true if answering requires looking up a specific order \
+(status, date, item) via the order-lookup tool.
+needs_policy_lookup: true if answering requires checking the return/refund \
+policy text.
+order_id: the order number referenced in the query, digits only, no "#". \
+null if no order is referenced.
+
+Respond with ONLY a JSON object with keys: query_type, needs_order_lookup, \
+needs_policy_lookup, order_id. No other text.
+
+Customer query: "{query}"
+"""
+
+
+def llm_based_plan(query: str, llm_client) -> PlannerOutput:
+    """LLM-backed planning via the CT-0.2.8 Gemini client.
+
+    `llm_client` is a `google.genai.Client` instance (see
+    `api/config/llm_client.py`), or any object exposing the same
+    `.models.generate_content(model=..., contents=..., config=...)`
+    interface — the same shape is used by the fake client in
+    `tests/test_planner.py`, so this function never needs network access to
+    be unit-tested.
+
+    Uses the `COUNTERFACTUAL_MODEL` tier: the planner is a single cheap
+    classification call on every request (high volume, low complexity),
+    which matches that tier's intended use better than the heavier
+    `EXPLANATION_MODEL` tier. Flag for team review if that assumption
+    should change.
+
+    On any failure (network error, malformed/non-JSON response, unexpected
+    schema) this falls back to `rule_based_plan` rather than raising, so a
+    flaky LLM call never takes down the whole pipeline run.
     """
-    raise NotImplementedError(
-        "LLM-backed planning is a post-CT-0.2.8 upgrade; "
-        "use rule_based_plan() or plan() without an llm_client for now."
-    )
+    try:
+        model_name = _resolve_model_name()
+        prompt = _PLANNER_PROMPT_TEMPLATE.format(query=query)
+        response = llm_client.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config={"response_mime_type": "application/json"},
+        )
+        parsed = json.loads(response.text)
+
+        query_type_raw = parsed["query_type"]
+        needs_order_lookup = bool(parsed["needs_order_lookup"])
+        needs_policy_lookup = bool(parsed["needs_policy_lookup"])
+        order_id = parsed.get("order_id") or None
+
+        try:
+            query_type = QueryType(query_type_raw)
+        except ValueError:
+            query_type = QueryType.UNKNOWN
+
+        return PlannerOutput(
+            query_type=query_type,
+            needs_order_lookup=needs_order_lookup,
+            needs_policy_lookup=needs_policy_lookup,
+            order_id=str(order_id) if order_id is not None else None,
+            raw_query=query,
+        )
+    except Exception as exc:  # noqa: BLE001 — deliberately broad: any LLM
+        # failure mode (network, parsing, missing keys) should degrade to
+        # the rule-based planner, not crash the pipeline run.
+        warnings.warn(
+            f"llm_based_plan failed ({exc!r}); falling back to rule_based_plan.",
+            RuntimeWarning,
+        )
+        return rule_based_plan(query)
+
+
+def _resolve_model_name() -> str:
+    """Looks up the counterfactual-tier model name from CT-0.2.8's config
+    module, with a hardcoded fallback so this file doesn't hard-fail to
+    import if that module (and its required GEMINI_API_KEY) isn't set up
+    yet in a given environment (e.g. running unit tests with a fake client)."""
+    try:
+        from api.config.llm_client import COUNTERFACTUAL_MODEL
+
+        return COUNTERFACTUAL_MODEL
+    except Exception:
+        return "gemini-3.5-flash-lite"  # must match api/config/llm_client.py
 
 
 def plan(query: str, llm_client=None) -> PlannerOutput:
