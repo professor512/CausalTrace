@@ -45,65 +45,65 @@
 ## PHASE 0 — Setup & Planning (Pre-Month 1)
 
 ### 0.1 Team & Process
-- [ ] `CT-0.1.1` Assign roles (backend/causal-engine owner, ML/classifier owner, frontend owner, docs/paper owner) — rotate as needed but have a default owner per area
+- [x] `CT-0.1.1` Assign roles (backend/causal-engine owner, ML/classifier owner, frontend owner, docs/paper owner) — rotate as needed but have a default owner per area
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.1.2` Set up project management board (Trello/Notion/Jira/GitHub Projects) mirroring this doc's phases
+- [x] `CT-0.1.2` Set up project management board (Trello/Notion/Jira/GitHub Projects) mirroring this doc's phases
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.1.3` Set up weekly sync cadence + decide async communication channel (Slack/Discord)
+- [x] `CT-0.1.3` Set up weekly sync cadence + decide async communication channel (Slack/Discord)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.1.4` Set up shared drive/folder for papers, meeting notes, figures
+- [x] `CT-0.1.4` Set up shared drive/folder for papers, meeting notes, figures
   Status: Not Started | Owner: | Notes:
 
 ### 0.2 Repository & Environment
-- [ ] `CT-0.2.1` Create GitHub repo, add `.gitignore`, `LICENSE`, initial `README.md`
+- [x] `CT-0.2.1` Create GitHub repo, add `.gitignore`, `LICENSE`, initial `README.md`
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.2` Define branch strategy (e.g. `main` protected, feature branches, PR review required)
+- [x] `CT-0.2.2` Define branch strategy (e.g. `main` protected, feature branches, PR review required)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.3` Set up repo folder skeleton: `agents/`, `instrumentation/`, `causal_engine/`, `classifier/`, `explain/`, `api/`, `dashboard/`, `tests/`, `docs/`, `data/`
+- [x] `CT-0.2.3` Set up repo folder skeleton: `agents/`, `instrumentation/`, `causal_engine/`, `classifier/`, `explain/`, `api/`, `dashboard/`, `tests/`, `docs/`, `data/`
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.4` Python environment setup (venv/poetry), pin base dependencies (`langchain`, `fastapi`, `networkx`, `sqlalchemy`, `psycopg2-binary`, `pytest`)
+- [x] `CT-0.2.4` Python environment setup (venv/poetry), pin base dependencies (`langchain`, `fastapi`, `networkx`, `sqlalchemy`, `psycopg2-binary`, `pytest`)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.5` Node/React environment setup for dashboard (create app, base deps: `react`, `d3`, `axios`)
+- [x] `CT-0.2.5` Node/React environment setup for dashboard (create app, base deps: `react`, `d3`, `axios`)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.6` Docker + docker-compose skeleton (postgres service stubbed in, api service stubbed in)
+- [x] `CT-0.2.6` Docker + docker-compose skeleton (postgres service stubbed in, api service stubbed in)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.7` CI pipeline skeleton (GitHub Actions: lint + test on PR)
+- [x] `CT-0.2.7` CI pipeline skeleton (GitHub Actions: lint + test on PR)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.8` Decide LLM provider(s) for explanation generation + counterfactual generation, get API keys, set up secrets management (`.env`, not committed)
+- [x] `CT-0.2.8` Decide LLM provider(s) for explanation generation + counterfactual generation, get API keys, set up secrets management (`.env`, not committed)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.2.9` Budget/cost check for LLM API usage across the full project (rough estimate of call volume during dev + eval)
+- [x] `CT-0.2.9` Budget/cost check for LLM API usage across the full project (rough estimate of call volume during dev + eval)
   Status: Not Started | Owner: | Notes:
 
 ### 0.3 Literature Review 📄
-- [ ] `CT-0.3.1` Read & summarize: *Which Agent Causes Task Failures and When?* (ICML 2025)
+- [x] `CT-0.3.1` Read & summarize: *Which Agent Causes Task Failures and When?* (ICML 2025)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.2` Read & summarize: *AgenTracer* (arXiv 2025)
+- [x] `CT-0.3.2` Read & summarize: *AgenTracer* (arXiv 2025)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.3` Read & summarize: *Automatic Failure Attribution and Critical Step Prediction via Causal Inference* (AAAI 2026)
+- [x] `CT-0.3.3` Read & summarize: *Automatic Failure Attribution and Critical Step Prediction via Causal Inference* (AAAI 2026)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.4` Read & summarize: *From Flat Logs to Causal Graphs* (arXiv Feb 2026)
+- [x] `CT-0.3.4` Read & summarize: *From Flat Logs to Causal Graphs* (arXiv Feb 2026)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.5` Read & summarize: *AgentTrace: Causal Graph Tracing for Root Cause Analysis* (ICLR 2026 workshop)
+- [x] `CT-0.3.5` Read & summarize: *AgentTrace: Causal Graph Tracing for Root Cause Analysis* (ICLR 2026 workshop)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.6` 🔴 Deep read: *Causal Agent Replay* (arXiv 2026) — closest competitor, near-identical mechanism. Document exactly how our design will differ before finalizing architecture
+- [x] `CT-0.3.6` 🔴 Deep read: *Causal Agent Replay* (arXiv 2026) — closest competitor, near-identical mechanism. Document exactly how our design will differ before finalizing architecture
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.7` Read & summarize: *Anomaly Detection and RCA in Cloud-Native Environments Using LLMs and Bayesian Networks* (IEEE Access 2025) — best IEEE journal anchor
+- [x] `CT-0.3.7` Read & summarize: *Anomaly Detection and RCA in Cloud-Native Environments Using LLMs and Bayesian Networks* (IEEE Access 2025) — best IEEE journal anchor
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.8` Read & summarize: *LLM and AI agents for autonomous systems: survey* (IEEE Access 2025) — context/survey citation
+- [x] `CT-0.3.8` Read & summarize: *LLM and AI agents for autonomous systems: survey* (IEEE Access 2025) — context/survey citation
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-0.3.9` 📄 Write consolidated literature review doc with a differentiation table (our approach vs. each prior-art item)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.10` Patent landscape check against 2025–2026 prior art before committing to any patent claim later
+- [x] `CT-0.3.10` Patent landscape check against 2025–2026 prior art before committing to any patent claim later
   Status: Not Started | Owner: | Notes:
 
 ### 0.4 Scoping & Architecture Doc 📄
-- [ ] `CT-0.4.1` Write finalized problem statement + scope doc (what's in v1, what's explicitly deferred)
+- [x] `CT-0.4.1` Write finalized problem statement + scope doc (what's in v1, what's explicitly deferred)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.4.2` Draft system architecture doc covering all 5 layers (instrumentation, causal engine, failure classifier, explanation generator, dashboard)
+- [x] `CT-0.4.2` Draft system architecture doc covering all 5 layers (instrumentation, causal engine, failure classifier, explanation generator, dashboard)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.4.3` Define trace/DAG data model (nodes, edges, attributes) on paper before writing schema code
+- [x] `CT-0.4.3` Define trace/DAG data model (nodes, edges, attributes) on paper before writing schema code
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.4.4` Decide toy pipeline design: which 5 agent roles, what task domain (e.g. a QA pipeline, a customer-support pipeline), what "correct" output looks like
+- [x] `CT-0.4.4` Decide toy pipeline design: which 5 agent roles, what task domain (e.g. a QA pipeline, a customer-support pipeline), what "correct" output looks like
   Status: Not Started | Owner: | Notes:
 
 ---
@@ -111,7 +111,7 @@
 ## PHASE 1 — Foundation: Instrumentation, Toy Pipeline, Trace Storage (Months 1–2)
 
 ### 1.1 Toy Multi-Agent Pipeline
-- [ ] `CT-1.1.1` Implement `planner` agent (stub or small LLM call)
+- [x] `CT-1.1.1` Implement `planner` agent (stub or small LLM call)
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.1.2` Implement `retriever` agent (simple vector/keyword lookup over a small fixed corpus)
   Status: Not Started | Owner: | Notes:
