@@ -91,7 +91,7 @@
   Status: Not Started | Owner: | Notes:
 - [x] `CT-0.3.8` Read & summarize: *LLM and AI agents for autonomous systems: survey* (IEEE Access 2025) — context/survey citation
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-0.3.9` 📄 Write consolidated literature review doc with a differentiation table (our approach vs. each prior-art item)
+- [x] `CT-0.3.9` 📄 Write consolidated literature review doc with a differentiation table (our approach vs. each prior-art item)
   Status: Not Started | Owner: | Notes:
 - [x] `CT-0.3.10` Patent landscape check against 2025–2026 prior art before committing to any patent claim later
   Status: Not Started | Owner: | Notes:
@@ -113,25 +113,25 @@
 ### 1.1 Toy Multi-Agent Pipeline
 - [x] `CT-1.1.1` Implement `planner` agent (stub or small LLM call)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.2` Implement `retriever` agent (simple vector/keyword lookup over a small fixed corpus)
+- [x] `CT-1.1.2` Implement `retriever` agent (simple vector/keyword lookup over a small fixed corpus)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.3` Implement `tool-caller` agent (calls 1–2 fake/mock tools with structured args)
+- [x] `CT-1.1.3` Implement `tool-caller` agent (calls 1–2 fake/mock tools with structured args)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.4` Implement `critic` agent (checks intermediate output against a simple rubric)
+- [x] `CT-1.1.4` Implement `critic` agent (checks intermediate output against a simple rubric)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.5` Implement `executor` agent (produces final output)
+- [x] `CT-1.1.5` Implement `executor` agent (produces final output)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.6` Wire the 5 agents into a single sequential pipeline runnable end-to-end
+- [x] `CT-1.1.6` Wire the 5 agents into a single sequential pipeline runnable end-to-end
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.7` 🧪 Write 3–5 "golden" test cases where the pipeline should produce a known-correct output
+- [x] `CT-1.1.7` 🧪 Write 3–5 "golden" test cases where the pipeline should produce a known-correct output
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.8` Build deliberate failure injection: hallucinated tool argument scenario
+- [x] `CT-1.1.8` Build deliberate failure injection: hallucinated tool argument scenario
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.9` Build deliberate failure injection: schema mismatch scenario
+- [x] `CT-1.1.9` Build deliberate failure injection: schema mismatch scenario
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.10` Build deliberate failure injection: stale retrieval scenario
+- [x] `CT-1.1.10` Build deliberate failure injection: stale retrieval scenario
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.1.11` Build deliberate failure injection: context truncation scenario
+- [x] `CT-1.1.11` Build deliberate failure injection: context truncation scenario
   Status: Not Started | Owner: | Notes:
 
 ### 1.2 Instrumentation Layer
