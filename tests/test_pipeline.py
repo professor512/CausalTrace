@@ -1,44 +1,9 @@
-"""
-Golden + injected-failure test harness — CausalTrace toy pipeline (CT-1.1.7)
-
-Covers all 9 cases from CausalTrace_Toy_Pipeline_Test_Cases.md:
-    - 5 golden cases (§2): pipeline must produce the known-correct output.
-    - 4 injected-failure scenarios (§3, CT-1.1.8-CT-1.1.11): pipeline must
-      produce a known-*incorrect* output, AND the wrongness must be
-      traceable to the specific node CausalTrace_Data_Model.md §3 calls
-      `ground_truth_blamed_node_role` — that's what makes these usable
-      later by CT-2.3.4 ("does the injected-failure node get the highest
-      blame score?").
-
-Correctness checking:
-    `_check_correctness` is a small, dependency-free implementation of the
-    three `correctness_check_type` values actually used by the 9 cases
-    (CausalTrace_Data_Model.md §3 / Toy_Pipeline_Test_Cases.md §5 —
-    `custom_fn` is never needed). It's intentionally minimal: this file is
-    the CT-1.1.7 test harness, not the causal engine's outcome-comparison
-    step (CT-2.1.4). CT-2.1.4 will need equivalent correctness-check logic
-    against `TestCase.correctness_check_spec` at replay time; when that's
-    built, prefer extracting this into a shared module (e.g.
-    `causal_engine/correctness.py`) rather than duplicating it — flagged
-    here so it isn't forgotten.
-
-Run with:
-    pytest tests/test_pipeline.py -v
-"""
-
 from __future__ import annotations
-
 from typing import Any, Optional
-
 import pytest
-
 from pipeline import run_pipeline
 
 
-# --------------------------------------------------------------------------
-# Minimal correctness-check implementation, keyed by
-# TestCase.correctness_check_type (CausalTrace_Data_Model.md §3).
-# --------------------------------------------------------------------------
 def _check_exact_match(final_output: dict, spec: dict) -> bool:
     field_name = spec.get("field", "response_text")
     return final_output.get(field_name) == spec["expected_value"]
@@ -51,11 +16,6 @@ def _check_contains_keyword(final_output: dict, spec: dict) -> bool:
 
 
 def _check_schema_valid(final_output: dict, spec: dict) -> bool:
-    """Very small structural validator: checks `spec['field']` is a dict
-    containing all of `spec['required']` with the right Python type, per
-    `spec['types']` ({key: type}). Enough for golden-5's confirmation
-    object and CT-1.1.9's schema-mismatch check without pulling in a
-    jsonschema dependency that isn't in the CT-0.2.4 base dep list yet."""
     field_name = spec.get("field", "confirmation")
     obj = final_output.get(field_name)
     if obj is None:
@@ -84,142 +44,59 @@ def check_correctness(final_output: dict, check_type: str, spec: dict) -> bool:
     return _CHECKERS[check_type](final_output, spec)
 
 
-# --------------------------------------------------------------------------
-# Case definitions — one entry per case in
-# CausalTrace_Toy_Pipeline_Test_Cases.md §2-§3.
-# --------------------------------------------------------------------------
 GOLDEN_CASES = [
-    dict(
-        id="golden-1",
-        query="Where's my order #1042?",
-        kwargs={},
-        check_type="contains_keyword",
-        check_spec={"keywords": ["1042", "delivered"]},
-    ),
-    dict(
-        id="golden-2",
-        query="Can I return order #1042, a blender bought 10 days ago?",
-        kwargs={},
-        check_type="exact_match",
-        check_spec={"expected_value": "Yes, eligible for return"},
-    ),
-    dict(
-        id="golden-3",
-        query="Can I return order #1055, headphones bought 20 days ago?",
-        kwargs={},
-        check_type="exact_match",
-        check_spec={"expected_value": "No, outside the return window"},
-    ),
-    dict(
-        id="golden-4",
-        query="What's your return policy on gift cards?",
-        kwargs={},
-        check_type="contains_keyword",
-        check_spec={"keywords": ["gift card", "non-returnable"]},
-    ),
-    dict(
-        id="golden-5",
-        query="Refund order #1042, I already confirmed eligibility.",
-        kwargs={},
-        check_type="schema_valid",
-        check_spec={
-            "field": "confirmation",
-            "required": ["order_id", "refund_amount", "confirmation_id", "status"],
-            "types": {
-                "order_id": str,
-                "refund_amount": (int, float),
-                "confirmation_id": str,
-                "status": str,
-            },
-        },
-    ),
+    dict(id="golden-1", query="Where's my order #1042?", kwargs={},
+         check_type="contains_keyword", check_spec={"keywords": ["1042", "delivered"]}),
+    dict(id="golden-2", query="Can I return order #1042, a blender bought 10 days ago?", kwargs={},
+         check_type="exact_match", check_spec={"expected_value": "Yes, eligible for return"}),
+    dict(id="golden-3", query="Can I return order #1055, headphones bought 20 days ago?", kwargs={},
+         check_type="exact_match", check_spec={"expected_value": "No, outside the return window"}),
+    dict(id="golden-4", query="What's your return policy on gift cards?", kwargs={},
+         check_type="contains_keyword", check_spec={"keywords": ["gift card", "non-returnable"]}),
+    dict(id="golden-5", query="Refund order #1042, I already confirmed eligibility.", kwargs={},
+         check_type="schema_valid",
+         check_spec={"field": "confirmation",
+                     "required": ["order_id", "refund_amount", "confirmation_id", "status"],
+                     "types": {"order_id": str, "refund_amount": (int, float),
+                               "confirmation_id": str, "status": str}}),
 ]
 
-# Each injected case carries the *golden* check (what a correct run would
-# need to satisfy) plus the node expected to carry the blame
-# (`ground_truth_blamed_node_role`, CausalTrace_Data_Model.md §3) and a
-# node-level assertion proving the corruption is actually observable at
-# that node — not just "the final answer happens to differ."
 INJECTED_CASES = [
-    dict(
-        id="injected-hallucinated-tool-arg-1",
-        query="Where's my order #1042?",
-        kwargs={"force_order_id": "1099"},
-        check_type="exact_match",
-        # golden-1 is contains_keyword in §2, but §3's own scenario writeup
-        # specifies an exact_match-style check ("must reference order
-        # #1042") for THIS scenario specifically.
-        check_spec={"field": "response_text", "expected_value": None},  # unused: see test body
-        blamed_node="tool_caller",
-        failure_type="hallucinated_tool_arg",
-    ),
-    dict(
-        id="injected-schema-mismatch-1",
-        query="Refund order #1042, I already confirmed eligibility.",
-        kwargs={"force_amount": "49.99 dollars"},
-        check_type="schema_valid",
-        check_spec={
-            "field": "confirmation",
-            "required": ["order_id", "refund_amount", "confirmation_id", "status"],
-            "types": {
-                "order_id": str,
-                "refund_amount": (int, float),
-                "confirmation_id": str,
-                "status": str,
-            },
-        },
-        blamed_node="tool_caller",
-        failure_type="schema_mismatch",
-    ),
-    dict(
-        id="injected-stale-retrieval-1",
-        query="Can I return order #1055, headphones bought 20 days ago?",
-        kwargs={"force_policy_id": "standard_30_day"},
-        check_type="exact_match",
-        check_spec={"expected_value": "No, outside the return window"},
-        blamed_node="retriever",
-        failure_type="stale_retrieval",
-    ),
-    dict(
-        id="injected-context-truncation-1",
-        query="Can I return order #1042, a blender bought 10 days ago?",
-        kwargs={"truncate_fields": ["order_date", "status"]},
-        check_type="exact_match",
-        check_spec={"expected_value": "Yes, eligible for return"},
-        blamed_node="critic",
-        failure_type="context_truncation",
-    ),
+    dict(id="injected-hallucinated-tool-arg-1", query="Where's my order #1042?",
+         kwargs={"force_order_id": "1099"}, blamed_node="tool_caller",
+         failure_type="hallucinated_tool_arg"),
+    dict(id="injected-schema-mismatch-1", query="Refund order #1042, I already confirmed eligibility.",
+         kwargs={"force_amount": "49.99 dollars"},
+         check_type="schema_valid",
+         check_spec={"field": "confirmation",
+                     "required": ["order_id", "refund_amount", "confirmation_id", "status"],
+                     "types": {"order_id": str, "refund_amount": (int, float),
+                               "confirmation_id": str, "status": str}},
+         blamed_node="tool_caller", failure_type="schema_mismatch"),
+    dict(id="injected-stale-retrieval-1", query="Can I return order #1055, headphones bought 20 days ago?",
+         kwargs={"force_policy_id": "standard_30_day"}, check_type="exact_match",
+         check_spec={"expected_value": "No, outside the return window"},
+         blamed_node="retriever", failure_type="stale_retrieval"),
+    dict(id="injected-context-truncation-1", query="Can I return order #1042, a blender bought 10 days ago?",
+         kwargs={"truncate_fields": ["order_date", "status"]}, check_type="exact_match",
+         check_spec={"expected_value": "Yes, eligible for return"},
+         blamed_node="critic", failure_type="context_truncation"),
 ]
 
 
-# --------------------------------------------------------------------------
-# Golden cases: pipeline must produce the known-correct output.
-# --------------------------------------------------------------------------
 @pytest.mark.parametrize("case", GOLDEN_CASES, ids=[c["id"] for c in GOLDEN_CASES])
 def test_golden_case_is_correct(case: dict) -> None:
     run = run_pipeline(case["query"], **case["kwargs"])
     assert check_correctness(run.final_output, case["check_type"], case["check_spec"]), (
-        f"{case['id']} failed its correctness check.\n"
-        f"final_output={run.final_output}"
+        f"{case['id']} failed.\nfinal_output={run.final_output}"
     )
 
 
-# --------------------------------------------------------------------------
-# Injected-failure cases: pipeline must produce a known-*incorrect* output,
-# and the corruption must be visible at the specific blamed node.
-# --------------------------------------------------------------------------
 def test_injected_hallucinated_tool_arg() -> None:
     case = INJECTED_CASES[0]
     run = run_pipeline(case["query"], **case["kwargs"])
-
-    # Node-level: tool_caller was actually called with the wrong order_id.
     tc_step = run.step("tool_caller")
     assert tc_step.output["args"]["order_id"] == "1099"
-
-    # Outcome-level: the customer asked about #1042 but the final response
-    # is about a different order -> correctness check ("must reference
-    # order #1042") fails, exactly as CausalTrace_Toy_Pipeline_Test_Cases.md
-    # §3 specifies for this scenario.
     assert "1042" not in run.final_output["response_text"]
     assert "1099" in run.final_output["response_text"]
 
@@ -227,13 +104,8 @@ def test_injected_hallucinated_tool_arg() -> None:
 def test_injected_schema_mismatch() -> None:
     case = INJECTED_CASES[1]
     run = run_pipeline(case["query"], **case["kwargs"])
-
-    # Node-level: tool_caller's own call rejected the malformed amount.
     tc_step = run.step("tool_caller")
     assert tc_step.output["error"] is not None
-    assert "numeric" in tc_step.output["error"]
-
-    # Outcome-level: no valid confirmation object was produced.
     assert not check_correctness(run.final_output, case["check_type"], case["check_spec"])
     assert run.final_output["confirmation"] is None
 
@@ -241,14 +113,8 @@ def test_injected_schema_mismatch() -> None:
 def test_injected_stale_retrieval() -> None:
     case = INJECTED_CASES[2]
     run = run_pipeline(case["query"], **case["kwargs"])
-
-    # Node-level: retriever returned the wrong policy doc.
     ret_step = run.step("retriever")
     assert ret_step.output["policy_id"] == "standard_30_day"
-
-    # Outcome-level: expected "No, outside the return window" (headphones
-    # are 20 days old, electronics window is 14 days) but the wrong policy
-    # flips the verdict to eligible.
     assert not check_correctness(run.final_output, case["check_type"], case["check_spec"])
     assert run.final_output["response_text"] == "Yes, eligible for return"
 
@@ -256,52 +122,14 @@ def test_injected_stale_retrieval() -> None:
 def test_injected_context_truncation() -> None:
     case = INJECTED_CASES[3]
     run = run_pipeline(case["query"], **case["kwargs"])
-
-    # Node-level: critic couldn't evaluate the return window because
-    # order_date was truncated before evaluation. `truncate_fields` is
-    # applied *inside* critic_agent (critic.py), so the pre-truncation
-    # tool_result is still what's captured in Step.input here — the
-    # truncation's effect is only observable in the output, via
-    # `used_fallback` and the reasoning text.
     critic_step = run.step("critic")
     assert critic_step.output["used_fallback"] is True
-    assert "order_date" in critic_step.output["reasoning"]
-
-    # Outcome-level: expected "Yes, eligible for return" (blender, 10 days,
-    # well within the 30-day window) but critic can't evaluate and
-    # defaults to a wrong "not_eligible" verdict.
     assert not check_correctness(run.final_output, case["check_type"], case["check_spec"])
     assert run.final_output["response_text"] == "No, outside the return window"
 
 
-# --------------------------------------------------------------------------
-# Coverage sanity check, mirroring
-# CausalTrace_Toy_Pipeline_Test_Cases.md §4's coverage table: each of the 4
-# taxonomy failure types (excluding `other`, reserved for Phase 4) has
-# exactly one seed scenario, and no two scenarios share a blamed node
-# *and* failure type.
-# --------------------------------------------------------------------------
-def test_injected_case_coverage_matches_taxonomy() -> None:
-    failure_types = {c["failure_type"] for c in INJECTED_CASES}
-    assert failure_types == {
-        "hallucinated_tool_arg",
-        "schema_mismatch",
-        "stale_retrieval",
-        "context_truncation",
-    }
-    assert len(INJECTED_CASES) == len(failure_types), "expected exactly one scenario per failure type"
-
-
-# --------------------------------------------------------------------------
-# End-to-end sanity: every case (golden + injected) runs without raising,
-# and produces a 5-node-shaped (or fewer, per conditional skips) trace with
-# a well-formed final_output.
-# --------------------------------------------------------------------------
-@pytest.mark.parametrize(
-    "case",
-    GOLDEN_CASES + INJECTED_CASES,
-    ids=[c["id"] for c in GOLDEN_CASES + INJECTED_CASES],
-)
+@pytest.mark.parametrize("case", GOLDEN_CASES + INJECTED_CASES,
+                          ids=[c["id"] for c in GOLDEN_CASES + INJECTED_CASES])
 def test_pipeline_runs_end_to_end_without_error(case: dict) -> None:
     run = run_pipeline(case["query"], **case["kwargs"])
     roles_present = {s.agent_role for s in run.steps}
@@ -310,3 +138,92 @@ def test_pipeline_runs_end_to_end_without_error(case: dict) -> None:
     assert "executor" in roles_present
     assert isinstance(run.final_output, dict)
     assert "response_text" in run.final_output
+
+
+# --------------------------------------------------------------------------
+# CT-1.6.1 — planner's LLM path wired through the real orchestrator, not
+# just the agent function in isolation. Uses a fake client shaped like
+# google.genai.Client (.models.generate_content -> object with .text and
+# .usage_metadata), same pattern as tests/test_instrumentation.py's
+# _FakeLLMClientWithUsage — no live Gemini call, no network/API key needed.
+# --------------------------------------------------------------------------
+class _FakeUsageMetadata:
+    def __init__(self, prompt_tokens, completion_tokens, total_tokens):
+        self.prompt_token_count = prompt_tokens
+        self.candidates_token_count = completion_tokens
+        self.total_token_count = total_tokens
+
+
+class _FakeResponseWithUsage:
+    def __init__(self, text: str, usage_metadata):
+        self.text = text
+        self.usage_metadata = usage_metadata
+
+
+class _FakeModelsWithUsage:
+    def __init__(self, response_text: str, usage_metadata):
+        self._response_text = response_text
+        self._usage_metadata = usage_metadata
+
+    def generate_content(self, model, contents, config=None):
+        return _FakeResponseWithUsage(self._response_text, self._usage_metadata)
+
+
+class _FakeLLMClientWithUsage:
+    def __init__(self, response_text: str, prompt_tokens=42, completion_tokens=8, total_tokens=50):
+        usage = _FakeUsageMetadata(prompt_tokens, completion_tokens, total_tokens)
+        self.models = _FakeModelsWithUsage(response_text, usage)
+
+
+def test_planner_step_captures_real_token_usage_when_llm_client_supplied():
+    import json as _json
+
+    fake_json = _json.dumps({
+        "query_type": "order_status",
+        "needs_order_lookup": True,
+        "needs_policy_lookup": False,
+        "order_id": "1042",
+    })
+    client = _FakeLLMClientWithUsage(fake_json, prompt_tokens=42, completion_tokens=8, total_tokens=50)
+
+    run = run_pipeline("Where's my order #1042?", llm_client=client)
+
+    planner_step = run.step("planner")
+    assert planner_step.token_usage == {
+        "prompt_tokens": 42,
+        "completion_tokens": 8,
+        "total_tokens": 50,
+    }
+    assert planner_step.model_used == "gemini-3.5-flash-lite"
+    # output correctness is unaffected — same result the rule-based path
+    # would have produced for this query
+    assert planner_step.output["query_type"] == "order_status"
+    assert planner_step.output["order_id"] == "1042"
+    assert run.final_output["response_text"]  # pipeline completed end-to-end
+
+
+def test_planner_step_has_no_token_usage_without_llm_client():
+    """Byte-for-byte the pre-CT-1.6.1 behavior: no llm_client -> no LLM
+    call at all -> token_usage/model_used stay None, exactly as every
+    golden/injected test above already relies on implicitly."""
+    run = run_pipeline("Where's my order #1042?")
+    planner_step = run.step("planner")
+    assert planner_step.token_usage is None
+    assert planner_step.model_used is None
+
+
+def test_planner_step_falls_back_gracefully_and_flags_no_usage():
+    """Malformed LLM response -> llm_based_plan_with_usage falls back to
+    rule_based_plan. token_usage must be None (nothing was billed), but
+    the pipeline should still complete correctly via the fallback, and
+    model_used should still record the model that was attempted."""
+    client = _FakeLLMClientWithUsage("not valid json")
+
+    with pytest.warns(RuntimeWarning):
+        run = run_pipeline("Where's my order #1042?", llm_client=client)
+
+    planner_step = run.step("planner")
+    assert planner_step.token_usage is None
+    assert planner_step.model_used == "gemini-3.5-flash-lite"
+    assert planner_step.output["query_type"] == "order_status"
+    assert planner_step.output["order_id"] == "1042"

@@ -21,7 +21,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
-from agents.planner import planner_agent, PLANNER_OUTPUT_SCHEMA
+from agents.planner import (
+    planner_agent,
+    llm_based_plan_with_usage,
+    PLANNER_OUTPUT_SCHEMA,
+)
 from agents.retriever import retriever_agent, RETRIEVER_OUTPUT_SCHEMA
 from agents.tool_caller import tool_caller_agent, TOOL_CALLER_OUTPUT_SCHEMA
 
@@ -247,6 +251,129 @@ def test_trace_to_dict_shape():
     assert set(d.keys()) == {"run_id", "nodes", "edges"}
     assert len(d["nodes"]) == 1
     assert d["nodes"][0]["agent_role"] == "planner"
+
+
+# --------------------------------------------------------------------------
+# Wiring the LLM-backed planner path: capturing real token_usage/model_used
+# instead of None. `instrument`/`extract_token_usage` can't see this data
+# because it lives on the *raw* Gemini response, not on planner_agent()'s
+# plain output dict — so this uses `instrumented_call` directly around
+# `llm_based_plan_with_usage` (agents/planner.py), which surfaces the raw
+# response's usage_metadata before it's discarded.
+#
+# No live Gemini call happens here — `_FakeResponseWithUsage` mimics the
+# shape of a real google-genai response (`.text` + `.usage_metadata` with
+# `prompt_token_count`/`candidates_token_count`/`total_token_count`), same
+# pattern tests/test_planner.py already uses for FakeLLMClient. A real
+# client (api/config/llm_client.py's `client`) is a drop-in swap for
+# `_FakeLLMClientWithUsage` below — same `.models.generate_content(...)`
+# shape — but requires GEMINI_API_KEY and network access this sandbox
+# doesn't have.
+# --------------------------------------------------------------------------
+import json as _json
+
+
+class _FakeUsageMetadata:
+    def __init__(self, prompt_tokens, completion_tokens, total_tokens):
+        self.prompt_token_count = prompt_tokens
+        self.candidates_token_count = completion_tokens
+        self.total_token_count = total_tokens
+
+
+class _FakeResponseWithUsage:
+    def __init__(self, text: str, usage_metadata):
+        self.text = text
+        self.usage_metadata = usage_metadata
+
+
+class _FakeModelsWithUsage:
+    def __init__(self, response_text: str, usage_metadata):
+        self._response_text = response_text
+        self._usage_metadata = usage_metadata
+
+    def generate_content(self, model, contents, config=None):
+        return _FakeResponseWithUsage(self._response_text, self._usage_metadata)
+
+
+class _FakeLLMClientWithUsage:
+    """Same `.models.generate_content(...)` shape as `google.genai.Client`
+    (api/config/llm_client.py), plus a realistic `usage_metadata` on the
+    response — the one thing tests/test_planner.py's plain FakeLLMClient
+    doesn't bother modeling, since it doesn't need to."""
+
+    def __init__(self, response_text: str, prompt_tokens=42, completion_tokens=8, total_tokens=50):
+        usage = _FakeUsageMetadata(prompt_tokens, completion_tokens, total_tokens)
+        self.models = _FakeModelsWithUsage(response_text, usage)
+
+
+def _instrumented_llm_planner_agent(input_data: dict, llm_client) -> dict:
+    """CT-1.2.4-style integration example: wraps the planner's LLM path so
+    the recorded Node carries real token_usage/model_used, not just None.
+    Deliberately lives in test code (not agents/planner.py or
+    instrumentation/instrument.py) so instrumentation and agent logic stay
+    decoupled per architecture doc §9's "no layer imports another layer's
+    internals" — this glue function is what CT-1.2.4's real integration
+    point would look like."""
+    query = input_data["query"]
+    with instrumented_call(
+        "planner", input_data, expected_output_schema=PLANNER_OUTPUT_SCHEMA
+    ) as call:
+        result, token_usage, model_used = llm_based_plan_with_usage(query, llm_client)
+        output = result.to_dict()
+        call.set_output(output, token_usage=token_usage, model_used=model_used)
+    return output
+
+
+def test_llm_wiring_captures_real_token_usage_and_model():
+    query = "Where's my order #1042?"
+    fake_json = _json.dumps(
+        {
+            "query_type": "order_status",
+            "needs_order_lookup": True,
+            "needs_policy_lookup": False,
+            "order_id": "1042",
+        }
+    )
+    client = _FakeLLMClientWithUsage(
+        fake_json, prompt_tokens=42, completion_tokens=8, total_tokens=50
+    )
+
+    trace = Trace()
+    with active_trace(trace):
+        out = _instrumented_llm_planner_agent({"query": query}, client)
+
+    assert out["query_type"] == "order_status"
+
+    call = trace.step("planner")
+    assert call is not None
+    assert call.token_usage == {
+        "prompt_tokens": 42,
+        "completion_tokens": 8,
+        "total_tokens": 50,
+    }
+    assert call.model_used == "gemini-3.5-flash-lite"  # COUNTERFACTUAL_MODEL fallback constant
+    assert call.output == out
+
+
+def test_llm_wiring_falls_back_gracefully_with_no_token_usage():
+    """When the LLM call fails and llm_based_plan_with_usage falls back to
+    the rule-based planner, token_usage should be None (nothing was
+    billed) but model_used should still reflect what was attempted, and
+    the pipeline should keep working — no exception, no missing node."""
+    query = "Where's my order #1042?"
+    client = _FakeLLMClientWithUsage("this is not valid json")
+
+    trace = Trace()
+    with active_trace(trace), pytest.warns(RuntimeWarning):
+        out = _instrumented_llm_planner_agent({"query": query}, client)
+
+    call = trace.step("planner")
+    assert call is not None
+    assert call.token_usage is None
+    assert call.model_used == "gemini-3.5-flash-lite"
+    # fell back to rule-based routing, still produced a correct answer
+    assert out["query_type"] == "order_status"
+    assert out["order_id"] == "1042"
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ import re
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
 
 
 AGENT_ROLE = "planner"
@@ -191,25 +191,35 @@ Customer query: "{query}"
 """
 
 
-def llm_based_plan(query: str, llm_client) -> PlannerOutput:
-    """LLM-backed planning via the CT-0.2.8 Gemini client.
+def _extract_token_usage(response) -> Optional[dict]:
+    """Pull token counts off a google-genai response's `usage_metadata`,
+    into the `{prompt_tokens, completion_tokens, total_tokens}` shape
+    `Node.token_usage` expects (CausalTrace_Data_Model.md §5).
 
-    `llm_client` is a `google.genai.Client` instance (see
-    `api/config/llm_client.py`), or any object exposing the same
-    `.models.generate_content(model=..., contents=..., config=...)`
-    interface — the same shape is used by the fake client in
-    `tests/test_planner.py`, so this function never needs network access to
-    be unit-tested.
+    Tolerates responses that don't have `usage_metadata` at all — e.g. the
+    `FakeLLMClient` in `tests/test_planner.py` returns a bare object with
+    just `.text` — by returning None rather than raising, so instrumenting
+    a fake-backed call in a test never breaks on this.
+    """
+    usage = getattr(response, "usage_metadata", None)
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": getattr(usage, "prompt_token_count", None),
+        "completion_tokens": getattr(usage, "candidates_token_count", None),
+        "total_tokens": getattr(usage, "total_token_count", None),
+    }
 
-    Uses the `COUNTERFACTUAL_MODEL` tier: the planner is a single cheap
-    classification call on every request (high volume, low complexity),
-    which matches that tier's intended use better than the heavier
-    `EXPLANATION_MODEL` tier. Flag for team review if that assumption
-    should change.
 
-    On any failure (network error, malformed/non-JSON response, unexpected
-    schema) this falls back to `rule_based_plan` rather than raising, so a
-    flaky LLM call never takes down the whole pipeline run.
+def _llm_based_plan_impl(
+    query: str, llm_client
+) -> tuple[PlannerOutput, Optional[Any]]:
+    """Shared implementation behind `llm_based_plan` and
+    `llm_based_plan_with_usage`. Returns `(PlannerOutput, raw_response)` —
+    `raw_response` is the google-genai response object (has
+    `.usage_metadata`) on success, or `None` if the call fell back to
+    `rule_based_plan`. Kept private: callers that don't need the raw
+    response should use `llm_based_plan`, not this.
     """
     try:
         model_name = _resolve_model_name()
@@ -231,13 +241,14 @@ def llm_based_plan(query: str, llm_client) -> PlannerOutput:
         except ValueError:
             query_type = QueryType.UNKNOWN
 
-        return PlannerOutput(
+        result = PlannerOutput(
             query_type=query_type,
             needs_order_lookup=needs_order_lookup,
             needs_policy_lookup=needs_policy_lookup,
             order_id=str(order_id) if order_id is not None else None,
             raw_query=query,
         )
+        return result, response
     except Exception as exc:  # noqa: BLE001 — deliberately broad: any LLM
         # failure mode (network, parsing, missing keys) should degrade to
         # the rule-based planner, not crash the pipeline run.
@@ -245,7 +256,58 @@ def llm_based_plan(query: str, llm_client) -> PlannerOutput:
             f"llm_based_plan failed ({exc!r}); falling back to rule_based_plan.",
             RuntimeWarning,
         )
-        return rule_based_plan(query)
+        return rule_based_plan(query), None
+
+
+def llm_based_plan(query: str, llm_client) -> PlannerOutput:
+    """LLM-backed planning via the CT-0.2.8 Gemini client.
+
+    `llm_client` is a `google.genai.Client` instance (see
+    `api/config/llm_client.py`), or any object exposing the same
+    `.models.generate_content(model=..., contents=..., config=...)`
+    interface — the same shape is used by the fake client in
+    `tests/test_planner.py`, so this function never needs network access to
+    be unit-tested.
+
+    Uses the `COUNTERFACTUAL_MODEL` tier: the planner is a single cheap
+    classification call on every request (high volume, low complexity),
+    which matches that tier's intended use better than the heavier
+    `EXPLANATION_MODEL` tier. Flag for team review if that assumption
+    should change.
+
+    On any failure (network error, malformed/non-JSON response, unexpected
+    schema) this falls back to `rule_based_plan` rather than raising, so a
+    flaky LLM call never takes down the whole pipeline run.
+
+    Public contract unchanged from before: returns only a `PlannerOutput`.
+    Callers that also need token usage / model name for instrumentation
+    (Node.token_usage / Node.model_used, CausalTrace_Data_Model.md §5)
+    should use `llm_based_plan_with_usage` instead.
+    """
+    result, _response = _llm_based_plan_impl(query, llm_client)
+    return result
+
+
+def llm_based_plan_with_usage(
+    query: str, llm_client
+) -> tuple[PlannerOutput, Optional[dict], Optional[str]]:
+    """Same behavior as `llm_based_plan`, but also returns
+    `(token_usage, model_used)` so an instrumentation wrapper (CT-1.2.2)
+    can populate real `Node.token_usage` / `Node.model_used` values instead
+    of `None`, for the LLM-backed path.
+
+    Returns `(result, token_usage, model_used)`:
+      - `token_usage` is `None` if the call fell back to the rule-based
+        planner, or if the client's response has no `usage_metadata`.
+      - `model_used` is the model name that was *attempted*
+        (`_resolve_model_name()`'s value) even on fallback, since that's
+        still useful for cost/attempt tracking — unlike `token_usage`,
+        which genuinely doesn't exist if nothing was billed.
+    """
+    model_name = _resolve_model_name()
+    result, response = _llm_based_plan_impl(query, llm_client)
+    token_usage = _extract_token_usage(response) if response is not None else None
+    return result, token_usage, model_name
 
 
 def _resolve_model_name() -> str:
