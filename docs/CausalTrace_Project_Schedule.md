@@ -138,11 +138,11 @@
 - [ ] `CT-1.2.1` Design instrumentation interface (decorator or context manager) that wraps any agent call
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.2.2` Capture per-call: input, output, tool calls, token usage, timestamp, latency
-  Status: Not Started | Owner: | Notes:
+  Status: Not Started | Owner: | Notes: depends on CT-1.6.* landing first so extraction hooks are built against real LLM paths, not stubs
 - [ ] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
-  Status: Not Started | Owner: | Notes:
+  Status: Not Started | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
 - [ ] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.2.6` Build NetworkX DAG object from a captured trace
@@ -184,6 +184,34 @@
 - [ ] `CT-1.5.2` Team review: confirm trace schema is sufficient for Phase 2's replay needs before moving on
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.5.3` Milestone demo: run pipeline, inject a failure, show the stored trace/DAG (no replay yet)
+  Status: Not Started | Owner: | Notes:
+
+### 1.6 LLM Wiring (post-hoc addition — not in original Phase 1 scope)
+Added after CT-1.2.1 shipped. Deliberately sequenced *before* CT-1.2.2/1.2.4
+so those instrumentation tasks wire real per-agent extraction hooks once,
+against agents that actually have LLM paths, instead of building shallow
+None/[] hooks now and reopening them later. See CT-1.6.6 for the reasoning
+behind skipping tool_caller.
+
+Each CT-1.6.x task is scoped to: (a) the agent's own rule_based_X/
+llm_based_X/X() router, (b) threading llm_client through
+agents/pipeline.py's run_pipeline() for that one stage, (c) wrapping that
+agent's LLM call site with instrumented_call(...) so token_usage/model_used
+are captured when the LLM path is taken. Full uniform @instrument(...)
+decoration across every agent/branch stays CT-1.2.4's job, not this
+section's.
+
+- [ ] `CT-1.6.1` Wire planner's existing LLM path into the pipeline orchestrator + instrumentation (token_usage/model_used capture)
+  Status: In Progress | Owner: | Notes: agent-level llm_based_plan_with_usage done & tested; pipeline.py's run_pipeline() still calls plain planner_agent(), Step has no token_usage/model_used fields — not yet wired into the real pipeline
+- [ ] `CT-1.6.2` Add llm_based_retrieve to retriever.py, schema-constrained to the 3 fixed policy_ids; thread llm_client through pipeline.py's retriever stage
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.6.3` Add optional LLM-phrased `reasoning` to critic.py (decision/return_window_days/days_since_order stay 100% rule-based); thread llm_client through pipeline.py's critic stage
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.6.5` 🧪 Full regression: confirm all 9 golden/injected test_pipeline.py cases still pass with LLM wiring enabled (both llm_client=None and llm_client=<fake/real client> paths)
+  Status: Not Started | Owner: | Notes:
+- [ ] `CT-1.6.6` Decision: tool_caller — confirmed no LLM role (args already structured from planner's output, no NL parsing step exists), explicitly marked Skipped with rationale
   Status: Not Started | Owner: | Notes:
 
 ---
