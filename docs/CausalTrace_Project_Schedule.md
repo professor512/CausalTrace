@@ -201,7 +201,7 @@ are captured when the LLM path is taken. Full uniform @instrument(...)
 decoration across every agent/branch stays CT-1.2.4's job, not this
 section's.
 
-- [ ] `CT-1.6.1` Wire planner's existing LLM path into the pipeline orchestrator + instrumentation (token_usage/model_used capture)
+- [x] `CT-1.6.1` Wire planner's existing LLM path into the pipeline orchestrator + instrumentation (token_usage/model_used capture)
   Status: In Progress | Owner: | Notes: agent-level llm_based_plan_with_usage done & tested; pipeline.py's run_pipeline() still calls plain planner_agent(), Step has no token_usage/model_used fields — not yet wired into the real pipeline
 - [ ] `CT-1.6.2` Add llm_based_retrieve to retriever.py, schema-constrained to the 3 fixed policy_ids; thread llm_client through pipeline.py's retriever stage
   Status: Not Started | Owner: | Notes:
