@@ -1,7 +1,3 @@
-"""
-Pipeline orchestrator — CausalTrace toy pipeline (CT-1.1.6)
-"""
-
 from __future__ import annotations
 
 import json
@@ -11,7 +7,7 @@ from typing import Any, Optional
 from critic import critic_agent
 from executor import executor_agent
 from planner import llm_based_plan_with_usage, planner_agent
-from retriever import retriever_agent
+from retriever import llm_based_retrieve_with_usage, retriever_agent
 from tool_caller import tool_caller_agent
 
 
@@ -71,22 +67,7 @@ def run_pipeline(
     run = PipelineRun(raw_query=query)
     idx = 0
 
-    # 1. planner — always runs.
-    #
-    # CT-1.6.1: when an llm_client is supplied, route through
-    # llm_based_plan_with_usage so this Step actually captures real
-    # token_usage/model_used (the plain planner_agent() call below has no
-    # way to surface that — it only returns the plain output dict, per
-    # every agent's dict-in/dict-out contract). With llm_client=None,
-    # behavior is byte-for-byte identical to before this change:
-    # planner_agent() routes straight to rule_based_plan with no LLM
-    # involved at all.
-    #
-    # Deliberately NOT using instrumentation.instrumented_call here yet —
-    # that's CT-1.2.4's job (uniform instrumentation across all 5 agents
-    # via the real Trace/active_trace machinery). This Step-level capture
-    # is pipeline.py's own lightweight, pre-instrumentation bookkeeping,
-    # same as it always was for input/output/sequence_index.
+    # 1. planner
     if llm_client is not None:
         planner_result, planner_token_usage, planner_model_used = llm_based_plan_with_usage(
             query, llm_client
@@ -108,17 +89,44 @@ def run_pipeline(
     )
     idx += 1
 
-    # 2. retriever — conditional on planner's routing decision
+    # 2. retriever
+    #
+    # CT-1.6.2: mirrors the planner stage's pattern — when llm_client is
+    # supplied, route through llm_based_retrieve_with_usage so this Step
+    # captures real token_usage/model_used. force_policy_id (the CT-1.1.10
+    # stale-retrieval injection hook) always takes priority over the LLM
+    # path and stays fully deterministic — retrieve()'s own priority rule,
+    # mirrored here so the injected-failure test still exercises exactly
+    # the keyword-lookup code path it was designed to corrupt, regardless
+    # of whether an llm_client happens to be passed.
     retriever_out: Optional[dict] = None
+    retriever_token_usage, retriever_model_used = None, None
     if planner_out["needs_policy_lookup"]:
         retriever_input = {"raw_query": planner_out["raw_query"]}
         if force_policy_id is not None:
             retriever_input["force_policy_id"] = force_policy_id
-        retriever_out = retriever_agent(retriever_input)
-        run.steps.append(Step("retriever", idx, retriever_input, retriever_out))
+
+        if llm_client is not None and force_policy_id is None:
+            retriever_result, retriever_token_usage, retriever_model_used = (
+                llm_based_retrieve_with_usage(planner_out["raw_query"], llm_client)
+            )
+            retriever_out = retriever_result.to_dict()
+        else:
+            retriever_out = retriever_agent(retriever_input)
+
+        run.steps.append(
+            Step(
+                "retriever",
+                idx,
+                retriever_input,
+                retriever_out,
+                token_usage=retriever_token_usage,
+                model_used=retriever_model_used,
+            )
+        )
     idx += 1
 
-    # 3. tool_caller — conditional on planner's routing decision
+    # 3. tool_caller
     tool_out: Optional[dict] = None
     if planner_out["needs_order_lookup"]:
         tool_input = dict(planner_out)
@@ -132,7 +140,7 @@ def run_pipeline(
         run.steps.append(Step("tool_caller", idx, tool_input, tool_out))
     idx += 1
 
-    # 4. critic — always runs
+    # 4. critic
     critic_input = {
         **planner_out,
         "policy_id": retriever_out["policy_id"] if retriever_out else None,
@@ -144,7 +152,7 @@ def run_pipeline(
     run.steps.append(Step("critic", idx, critic_input, critic_out))
     idx += 1
 
-    # 5. executor — always runs
+    # 5. executor
     executor_input = {
         **planner_out,
         "decision": critic_out["decision"],
