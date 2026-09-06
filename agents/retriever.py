@@ -1,58 +1,28 @@
 """
 Retriever agent — CausalTrace toy pipeline (CT-1.1.2)
-
-Role (per CausalTrace_Toy_Pipeline_Test_Cases.md §1):
-    Looks up refund/return policy text from a small fixed corpus (3 short
-    policy docs: standard 30-day window, electronics 14-day exception,
-    gift-card non-returnable) and returns the policy snippet(s) relevant to
-    the customer's query. No live/external search — scope doc §3.1 requires
-    a fixed corpus, not a real retrieval integration.
-
-This is a "simple vector/keyword lookup" implementation per CT-1.1.2: no
-embedding model or vector DB dependency is required for v1. Matching is done
-via keyword-overlap scoring against each fixed doc, which is enough to
-resolve the two policy branches golden-2/golden-3 depend on and the
-gift-card branch golden-4 depends on. A pluggable embedding-backed hook is
-noted as an extension point but is NOT the default — keyword scoring is, so
-the toy pipeline stays runnable without any provider/API key decision.
-
-Design notes tying this to other project docs:
-    - Output shape matches RETRIEVER_OUTPUT_SCHEMA, which is what gets
-      captured as this node's `expected_output_schema` in the data model
-      (CausalTrace_Data_Model.md §5) once instrumentation (CT-1.2.*) wraps
-      this function.
-    - The `agent_role` constant matches the fixed taxonomy in
-      CausalTrace_Data_Model.md §5 (`retriever`).
-    - `policy_id` values line up 1:1 with the fixed corpus described in
-      CausalTrace_Toy_Pipeline_Test_Cases.md §1, and this is the exact node
-      the CT-1.1.10 "stale retrieval" failure scenario corrupts (forcing
-      `standard_30_day` to be returned for an electronics query instead of
-      `electronics_14_day` — see `force_policy_id` below).
 """
 
 from __future__ import annotations
 
+import json
 import re
+import warnings
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Any, List, Optional
 
 
 AGENT_ROLE = "retriever"
 
 
-# --------------------------------------------------------------------------
-# Fixed corpus (CausalTrace_Toy_Pipeline_Test_Cases.md §1)
-# --------------------------------------------------------------------------
 @dataclass(frozen=True)
 class PolicyDoc:
     policy_id: str
     category: str
     text: str
-    # Keywords that raise this doc's match score when present in the query.
     keywords: tuple
 
 
-POLICY_CORPUS: tuple[PolicyDoc, ...] = (
+POLICY_CORPUS: tuple = (
     PolicyDoc(
         policy_id="standard_30_day",
         category="standard",
@@ -84,16 +54,9 @@ POLICY_CORPUS: tuple[PolicyDoc, ...] = (
 )
 
 _POLICY_BY_ID = {doc.policy_id: doc for doc in POLICY_CORPUS}
-
 _DEFAULT_POLICY_ID = "standard_30_day"
 
 
-# --------------------------------------------------------------------------
-# Output schema — captured as Node.expected_output_schema at instrumentation
-# time (CausalTrace_System_Architecture.md §3), so the causal engine can
-# later generate a schema-constrained "corrected" substitute for this node
-# (CT-2.1.2).
-# --------------------------------------------------------------------------
 RETRIEVER_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -146,10 +109,7 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text.lower()).strip()
 
 
-def _score_doc(query_norm: str, doc: PolicyDoc) -> tuple[float, List[str]]:
-    """Simple keyword-overlap scoring: score is the count of the doc's
-    keywords found as substrings in the (normalized) query. This is the
-    "keyword lookup" half of CT-1.1.2 — no embeddings required for v1."""
+def _score_doc(query_norm: str, doc: PolicyDoc):
     matched = [kw for kw in doc.keywords if kw in query_norm]
     return float(len(matched)), matched
 
@@ -157,22 +117,6 @@ def _score_doc(query_norm: str, doc: PolicyDoc) -> tuple[float, List[str]]:
 def keyword_based_retrieve(
     query: str, force_policy_id: Optional[str] = None
 ) -> RetrieverOutput:
-    """Deterministic keyword-lookup retrieval. Default implementation for v1.
-
-    Scores the query against every doc in POLICY_CORPUS and returns the
-    highest-scoring match. Ties and no-match both fall back to the standard
-    30-day policy (`_DEFAULT_POLICY_ID`) — a return/refund query with no
-    stronger signal should default to the general policy rather than return
-    nothing, matching golden-1/golden-2's expected flow.
-
-    `force_policy_id`: dev/test-only override that bypasses scoring and
-    returns a specific corpus doc regardless of the query. This is the exact
-    hook the CT-1.1.10 "stale retrieval" failure-injection scenario uses to
-    force `standard_30_day` on a golden-3-style electronics query — the
-    corruption lives at the call site (test harness), not in this function's
-    normal control flow, so `keyword_based_retrieve` itself stays correct
-    and the failure is a deliberate override, not a hidden bug.
-    """
     if force_policy_id is not None:
         doc = _POLICY_BY_ID[force_policy_id]
         query_norm = _normalize(query)
@@ -187,8 +131,7 @@ def keyword_based_retrieve(
         )
 
     query_norm = _normalize(query)
-
-    best_doc: Optional[PolicyDoc] = None
+    best_doc = None
     best_score = -1.0
     best_matched: List[str] = []
 
@@ -212,55 +155,172 @@ def keyword_based_retrieve(
     )
 
 
-def retrieve(query: str, force_policy_id: Optional[str] = None) -> RetrieverOutput:
-    """Public retrieval entry point. Keyword-based lookup is the only v1
-    implementation — no embedding-backed path is wired up yet, since the
-    fixed 3-doc corpus doesn't need one; kept as a single entry point so an
-    embedding-based `vector_based_retrieve` can be swapped in later without
-    changing the agent's public interface, matching the pattern used in
-    planner.py's `plan()`."""
-    return keyword_based_retrieve(query, force_policy_id=force_policy_id)
+def retrieve(query: str, force_policy_id: Optional[str] = None, llm_client=None) -> RetrieverOutput:
+    """Public retrieval entry point. Routes to the LLM-backed implementation
+    if a client is supplied, otherwise uses the deterministic keyword-based
+    lookup. Mirrors `planner.py`'s `plan(query, llm_client=None)` router —
+    same shape, same default-to-deterministic behavior.
+
+    `force_policy_id` always takes priority over both paths — it's the
+    CT-1.1.10 stale-retrieval failure-injection hook and must keep working
+    identically regardless of which retrieval mode is active.
+    """
+    if force_policy_id is not None:
+        return keyword_based_retrieve(query, force_policy_id=force_policy_id)
+    if llm_client is not None:
+        return llm_based_retrieve(query, llm_client)
+    return keyword_based_retrieve(query)
 
 
-def retriever_agent(input_data: dict) -> dict:
-    """Agent-call interface expected by the (future) instrumentation wrapper
-    (CT-1.2.1): plain dict in, plain dict out, so a decorator/context-manager
-    can capture `input`/`output` verbatim per CausalTrace_Data_Model.md §5.
+# --------------------------------------------------------------------------
+# LLM-backed retrieval (CT-1.6.2). Schema-constrained: the model's only job
+# is to pick which of the 3 fixed corpus docs applies — never to generate
+# policy text itself. This keeps the retriever's output grounded in the
+# actual fixed corpus (same "never invent, only select" principle the
+# explanation generator will later be held to per scope doc principle 4),
+# and means `RETRIEVER_OUTPUT_SCHEMA`'s `policy_id` enum constraint is
+# enforced twice: once by the prompt, once by validating the response
+# against `_POLICY_BY_ID` before trusting it.
+# --------------------------------------------------------------------------
+_RETRIEVER_PROMPT_TEMPLATE = """You are the retriever agent in an \
+e-commerce customer-support pipeline. Read the customer's query and decide \
+which ONE return/refund policy applies.
 
-    Expected `input_data` shape (planner's output feeds this directly, per
-    CausalTrace_System_Architecture.md §2's pipeline flow):
-        {"raw_query": "<customer query text>", ...other planner fields...}
+Choose policy_id from exactly these three options:
+- "standard_30_day": the general 30-day return policy — applies unless a \
+more specific policy below applies
+- "electronics_14_day": for electronic items (headphones, chargers, \
+cables, laptops, phones) — a stricter 14-day window
+- "gift_cards_non_returnable": for gift cards — non-returnable under any \
+circumstances
 
-    `force_policy_id` may optionally be included in `input_data` — this is
-    how the pipeline orchestrator (CT-1.1.6) injects the CT-1.1.10 stale
-    retrieval failure scenario without this agent needing any failure-aware
-    branching logic of its own.
+Respond with ONLY a JSON object with one key: policy_id. No other text.
+
+Customer query: "{query}"
+"""
+
+
+def _llm_based_retrieve_impl(
+    query: str, llm_client
+) -> tuple[RetrieverOutput, Optional[Any]]:
+    """Shared implementation behind `llm_based_retrieve` and
+    `llm_based_retrieve_with_usage` — mirrors `planner.py`'s
+    `_llm_based_plan_impl` split so callers that need the raw response
+    (for token_usage extraction) and callers that don't share one code
+    path. Returns `(RetrieverOutput, raw_response)`; `raw_response` is
+    `None` if the call fell back to `keyword_based_retrieve`.
+    """
+    try:
+        model_name = _resolve_model_name()
+        prompt = _RETRIEVER_PROMPT_TEMPLATE.format(query=query)
+        response = llm_client.models.generate_content(
+            model=model_name,
+            contents=prompt,
+            config={"response_mime_type": "application/json"},
+        )
+        parsed = json.loads(response.text)
+        policy_id = parsed["policy_id"]
+
+        # Hard validation against the actual fixed corpus — a policy_id
+        # the model invented (typo, hallucinated 4th option, etc.) is
+        # treated exactly like a malformed response: fall back, don't
+        # trust it. This is the second enforcement layer beyond the
+        # prompt's instruction.
+        if policy_id not in _POLICY_BY_ID:
+            raise ValueError(f"model returned unknown policy_id: {policy_id!r}")
+
+        doc = _POLICY_BY_ID[policy_id]
+        result = RetrieverOutput(
+            policy_id=doc.policy_id,
+            category=doc.category,
+            policy_text=doc.text,
+            matched_keywords=[],  # semantic match, not keyword match — no keyword list applies
+            match_score=1.0,  # LLM made an explicit choice; not a scored ranking like keyword mode
+            raw_query=query,
+        )
+        return result, response
+    except Exception as exc:  # noqa: BLE001 — any LLM failure mode
+        # (network, malformed JSON, missing key, invalid policy_id)
+        # degrades to the keyword-based retriever rather than crashing
+        # the pipeline run, same fallback contract as planner.py.
+        warnings.warn(
+            f"llm_based_retrieve failed ({exc!r}); falling back to keyword_based_retrieve.",
+            RuntimeWarning,
+        )
+        return keyword_based_retrieve(query), None
+
+
+def llm_based_retrieve(query: str, llm_client) -> RetrieverOutput:
+    """LLM-backed retrieval via the CT-0.2.8 Gemini client. Same
+    `llm_client` contract as `planner.llm_based_plan` — a
+    `google.genai.Client` or any object exposing the same
+    `.models.generate_content(...)` interface, so this is unit-testable
+    with a fake client and no network access.
+
+    Public contract: returns only a `RetrieverOutput`. Callers that also
+    need token usage / model name for instrumentation should use
+    `llm_based_retrieve_with_usage` instead.
+    """
+    result, _response = _llm_based_retrieve_impl(query, llm_client)
+    return result
+
+
+def llm_based_retrieve_with_usage(
+    query: str, llm_client
+) -> tuple[RetrieverOutput, Optional[dict], Optional[str]]:
+    """Same behavior as `llm_based_retrieve`, but also returns
+    `(token_usage, model_used)` for instrumentation (CT-1.2.2), exactly
+    mirroring `planner.llm_based_plan_with_usage`."""
+    model_name = _resolve_model_name()
+    result, response = _llm_based_retrieve_impl(query, llm_client)
+    token_usage = _extract_token_usage(response) if response is not None else None
+    return result, token_usage, model_name
+
+
+def _extract_token_usage(response) -> Optional[dict]:
+    """Identical shape/behavior to `planner._extract_token_usage` —
+    duplicated rather than imported to keep `retriever.py` independently
+    importable without a hard dependency on `planner.py` (architecture
+    doc §9.1: "no layer imports another layer's internals" applies
+    between sibling agents too, not just across the 5 conceptual
+    layers)."""
+    usage = getattr(response, "usage_metadata", None)
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": getattr(usage, "prompt_token_count", None),
+        "completion_tokens": getattr(usage, "candidates_token_count", None),
+        "total_tokens": getattr(usage, "total_token_count", None),
+    }
+
+
+def _resolve_model_name() -> str:
+    """Same fallback-import pattern as `planner._resolve_model_name` —
+    doesn't hard-fail to import if `api/config/llm_client.py` (and its
+    required `GEMINI_API_KEY`) isn't set up in a given environment."""
+    try:
+        from api.config.llm_client import COUNTERFACTUAL_MODEL
+        return COUNTERFACTUAL_MODEL
+    except Exception:
+        return "gemini-3.5-flash-lite"
+
+
+def retriever_agent(input_data: dict, llm_client=None) -> dict:
+    """Agent-call interface expected by the instrumentation wrapper
+    (CT-1.2.1): plain dict in, plain dict out.
+
+    Expected `input_data` shape (planner's output feeds this directly):
+        {"raw_query": "<customer query text>", ...}
+
+    `force_policy_id` may optionally be included — the CT-1.1.10
+    stale-retrieval injection hook, unchanged and still takes priority
+    over `llm_client` (see `retrieve()`).
+
+    `llm_client`: optional, mirrors `planner_agent`'s parameter. `None`
+    (default) keeps this 100% deterministic/keyword-based, matching every
+    existing golden/injected test's expectations.
     """
     query = input_data["raw_query"]
     force_policy_id = input_data.get("force_policy_id")
-    result = retrieve(query, force_policy_id=force_policy_id)
+    result = retrieve(query, force_policy_id=force_policy_id, llm_client=llm_client)
     return result.to_dict()
-
-
-if __name__ == "__main__":
-    import json
-
-    sample_queries = [
-        "Can I return order #1042, a blender bought 10 days ago?",
-        "Can I return order #1055, headphones bought 20 days ago?",
-        "What's your return policy on gift cards?",
-    ]
-    for q in sample_queries:
-        out = retriever_agent({"raw_query": q})
-        print(json.dumps({"query": q, "output": out}, indent=2))
-
-    # Demonstrates the CT-1.1.10 stale-retrieval override on a golden-3-style
-    # query: forces the standard policy instead of the correct electronics
-    # exception, so downstream critic wrongly approves the return.
-    stale = retriever_agent(
-        {
-            "raw_query": "Can I return order #1055, headphones bought 20 days ago?",
-            "force_policy_id": "standard_30_day",
-        }
-    )
-    print(json.dumps({"scenario": "injected-stale-retrieval-1", "output": stale}, indent=2))

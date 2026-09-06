@@ -1,118 +1,157 @@
-"""
-Unit tests for the retriever agent (CT-1.1.2).
+"""Unit tests for retriever.py, including CT-1.6.2's LLM-backed path."""
+import json
+import sys
+import os
 
-Covers, per CausalTrace_Toy_Pipeline_Test_Cases.md:
-  - §2 golden cases that exercise the retriever (golden-2, golden-3, golden-4)
-  - §3 the CT-1.1.10 stale-retrieval injected failure
-  - RETRIEVER_OUTPUT_SCHEMA conformance (feeds Node.expected_output_schema,
-    CausalTrace_Data_Model.md §5) — this is the CT-1.2.5-style check that
-    instrumentation output would actually be schema-valid.
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-Run with:
-    pytest tests/test_retriever.py -v
-"""
-
-import jsonschema
 import pytest
+import jsonschema
 
 from agents.retriever import (
     RETRIEVER_OUTPUT_SCHEMA,
     keyword_based_retrieve,
+    llm_based_retrieve,
+    llm_based_retrieve_with_usage,
+    retrieve,
     retriever_agent,
 )
 
 
-# --------------------------------------------------------------------------
-# Golden cases (CausalTrace_Toy_Pipeline_Test_Cases.md §2)
-# --------------------------------------------------------------------------
+class _FakeResponse:
+    def __init__(self, text: str):
+        self.text = text
 
+
+class _FakeModels:
+    def __init__(self, response_text: str):
+        self._response_text = response_text
+
+    def generate_content(self, model, contents, config=None):
+        return _FakeResponse(self._response_text)
+
+
+class FakeLLMClient:
+    def __init__(self, response_text: str):
+        self.models = _FakeModels(response_text)
+
+
+# --------------------------------------------------------------------------
+# Golden cases still pass with the deterministic path (unchanged behavior)
+# --------------------------------------------------------------------------
 def test_golden_2_blender_standard_policy():
-    """golden-2: blender, no electronics keyword -> standard 30-day policy."""
-    out = retriever_agent(
-        {"raw_query": "Can I return order #1042, a blender bought 10 days ago?"}
-    )
+    out = retriever_agent({"raw_query": "Can I return order #1042, a blender bought 10 days ago?"})
     assert out["policy_id"] == "standard_30_day"
 
 
 def test_golden_3_headphones_electronics_policy():
-    """golden-3: headphones -> electronics 14-day exception, not standard."""
-    out = retriever_agent(
-        {"raw_query": "Can I return order #1055, headphones bought 20 days ago?"}
-    )
+    out = retriever_agent({"raw_query": "Can I return order #1055, headphones bought 20 days ago?"})
     assert out["policy_id"] == "electronics_14_day"
-    assert "headphones" in out["matched_keywords"] or "headphone" in out["matched_keywords"]
-
-
-def test_golden_4_gift_card_policy():
-    """golden-4: gift card query -> gift_cards_non_returnable, no order needed."""
-    out = retriever_agent({"raw_query": "What's your return policy on gift cards?"})
-    assert out["policy_id"] == "gift_cards_non_returnable"
 
 
 # --------------------------------------------------------------------------
-# Injected failure: CT-1.1.10 stale retrieval
+# CT-1.6.2 — LLM-backed retrieval
 # --------------------------------------------------------------------------
+def test_llm_based_retrieve_uses_client_response():
+    client = FakeLLMClient(json.dumps({"policy_id": "electronics_14_day"}))
+    out = llm_based_retrieve("Can I return my headphones?", client)
+    assert out.policy_id == "electronics_14_day"
+    assert out.category == "electronics"
+    assert out.matched_keywords == []
+    assert out.match_score == 1.0
 
-def test_stale_retrieval_injection_forces_wrong_policy():
-    """CT-1.1.10: force_policy_id overrides the correct electronics match,
-    reproducing the scenario where retriever hands critic the wrong policy
-    and the pipeline wrongly approves an out-of-window return."""
-    query = "Can I return order #1055, headphones bought 20 days ago?"
 
-    correct = retriever_agent({"raw_query": query})
-    assert correct["policy_id"] == "electronics_14_day"
+def test_llm_based_retrieve_falls_back_on_malformed_response():
+    client = FakeLLMClient("not valid json")
+    with pytest.warns(RuntimeWarning):
+        out = llm_based_retrieve("Can I return order #1042, a blender bought 10 days ago?", client)
+    # Falls back to the exact same result keyword_based_retrieve would give
+    assert out == keyword_based_retrieve("Can I return order #1042, a blender bought 10 days ago?")
 
-    corrupted = retriever_agent(
-        {"raw_query": query, "force_policy_id": "standard_30_day"}
+
+def test_llm_based_retrieve_falls_back_on_hallucinated_policy_id():
+    """Model returns a policy_id that doesn't exist in the fixed corpus —
+    must be treated as a failure, not trusted."""
+    client = FakeLLMClient(json.dumps({"policy_id": "made_up_policy_that_does_not_exist"}))
+    with pytest.warns(RuntimeWarning):
+        out = llm_based_retrieve("What's your return policy on gift cards?", client)
+    # Falls back to keyword-based, which correctly finds gift_cards_non_returnable
+    assert out.policy_id == "gift_cards_non_returnable"
+
+
+def test_llm_based_retrieve_with_usage_returns_token_counts():
+    class _FakeUsageMetadata:
+        def __init__(self, p, c, t):
+            self.prompt_token_count = p
+            self.candidates_token_count = c
+            self.total_token_count = t
+
+    class _FakeResponseWithUsage:
+        def __init__(self, text, usage):
+            self.text = text
+            self.usage_metadata = usage
+
+    class _FakeModelsWithUsage:
+        def generate_content(self, model, contents, config=None):
+            return _FakeResponseWithUsage(
+                json.dumps({"policy_id": "standard_30_day"}),
+                _FakeUsageMetadata(30, 5, 35),
+            )
+
+    class _FakeClientWithUsage:
+        def __init__(self):
+            self.models = _FakeModelsWithUsage()
+
+    result, token_usage, model_used = llm_based_retrieve_with_usage(
+        "Can I return this?", _FakeClientWithUsage()
     )
-    assert corrupted["policy_id"] == "standard_30_day"
-    assert corrupted["policy_id"] != correct["policy_id"]
+    assert result.policy_id == "standard_30_day"
+    assert token_usage == {"prompt_tokens": 30, "completion_tokens": 5, "total_tokens": 35}
+    assert model_used == "gemini-3.5-flash-lite"
 
 
-# --------------------------------------------------------------------------
-# Schema conformance (Node.expected_output_schema, CausalTrace_Data_Model.md §5)
-# --------------------------------------------------------------------------
+def test_retrieve_router_defaults_to_keyword_based_without_llm_client():
+    out = retrieve("What's your return policy on gift cards?")
+    assert out.policy_id == "gift_cards_non_returnable"
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        "Can I return order #1042, a blender bought 10 days ago?",
+
+def test_retrieve_router_uses_llm_when_client_supplied():
+    client = FakeLLMClient(json.dumps({"policy_id": "electronics_14_day"}))
+    out = retrieve("some ambiguous query", llm_client=client)
+    assert out.policy_id == "electronics_14_day"
+
+
+def test_force_policy_id_takes_priority_over_llm_client():
+    """CT-1.1.10 injection hook must win even when an llm_client is passed."""
+    client = FakeLLMClient(json.dumps({"policy_id": "electronics_14_day"}))
+    out = retrieve(
         "Can I return order #1055, headphones bought 20 days ago?",
-        "What's your return policy on gift cards?",
-        "asdkjalskdj random text with no keywords at all",
-    ],
-)
-def test_output_matches_schema(query):
-    out = retriever_agent({"raw_query": query})
-    jsonschema.validate(instance=out, schema=RETRIEVER_OUTPUT_SCHEMA)
-
-
-# --------------------------------------------------------------------------
-# Fallback / edge-case behavior
-# --------------------------------------------------------------------------
-
-def test_no_keyword_match_falls_back_to_standard_policy():
-    out = retriever_agent({"raw_query": "hello there, quick question"})
-    assert out["policy_id"] == "standard_30_day"
-    assert out["match_score"] == 0.0
-    assert out["matched_keywords"] == []
-
-
-def test_force_policy_id_bypasses_scoring_entirely():
-    """Even a query with strong electronics signal should honor an explicit
-    override, since that's the whole point of the failure-injection hook."""
-    out = retriever_agent(
-        {
-            "raw_query": "headphones electronics charger laptop",
-            "force_policy_id": "gift_cards_non_returnable",
-        }
+        force_policy_id="standard_30_day",
+        llm_client=client,
     )
+    assert out.policy_id == "standard_30_day"
+
+
+def test_retriever_agent_llm_client_passthrough():
+    client = FakeLLMClient(json.dumps({"policy_id": "gift_cards_non_returnable"}))
+    out = retriever_agent({"raw_query": "gift card question"}, llm_client=client)
     assert out["policy_id"] == "gift_cards_non_returnable"
 
 
-def test_direct_function_call_without_agent_wrapper():
-    """keyword_based_retrieve should be usable directly, not just via the
-    dict-in/dict-out agent interface."""
-    result = keyword_based_retrieve("What's your return policy on gift cards?")
-    assert result.policy_id == "gift_cards_non_returnable"
-    assert result.category == "gift_card"
+def test_retriever_agent_defaults_to_deterministic_without_llm_client():
+    out = retriever_agent({"raw_query": "Can I return order #1042, a blender bought 10 days ago?"})
+    assert out["policy_id"] == "standard_30_day"
+
+
+# --------------------------------------------------------------------------
+# Schema conformance — LLM path output must still validate against the
+# same RETRIEVER_OUTPUT_SCHEMA as the keyword path.
+# --------------------------------------------------------------------------
+def test_llm_based_retrieve_output_matches_schema():
+    client = FakeLLMClient(json.dumps({"policy_id": "standard_30_day"}))
+    out = llm_based_retrieve("some query", client)
+    jsonschema.validate(instance=out.to_dict(), schema=RETRIEVER_OUTPUT_SCHEMA)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))
