@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from critic import critic_agent
+from critic import critic_agent, critic_agent_with_usage
 from executor import executor_agent
 from planner import llm_based_plan_with_usage, planner_agent
 from retriever import llm_based_retrieve_with_usage, retriever_agent
@@ -140,7 +140,16 @@ def run_pipeline(
         run.steps.append(Step("tool_caller", idx, tool_input, tool_out))
     idx += 1
 
-    # 4. critic
+    # 4. critic — always runs.
+    #
+    # CT-1.6.3: when llm_client is supplied, route through
+    # critic_agent_with_usage so this Step captures real
+    # token_usage/model_used. Unlike retriever's force_policy_id, there's
+    # no priority conflict to resolve here — critic's `decision` (and
+    # every field except `reasoning`) is computed identically by
+    # evaluate() regardless of whether an llm_client is present, so
+    # truncate_fields (CT-1.1.11's context-truncation injection hook)
+    # keeps working unchanged either way.
     critic_input = {
         **planner_out,
         "policy_id": retriever_out["policy_id"] if retriever_out else None,
@@ -148,8 +157,24 @@ def run_pipeline(
         "tool_result": tool_out["result"] if tool_out else None,
         "tool_error": tool_out["error"] if tool_out else None,
     }
-    critic_out = critic_agent(critic_input, truncate_fields=truncate_fields)
-    run.steps.append(Step("critic", idx, critic_input, critic_out))
+    if llm_client is not None:
+        critic_out, critic_token_usage, critic_model_used = critic_agent_with_usage(
+            critic_input, truncate_fields=truncate_fields, llm_client=llm_client
+        )
+    else:
+        critic_out = critic_agent(critic_input, truncate_fields=truncate_fields)
+        critic_token_usage, critic_model_used = None, None
+
+    run.steps.append(
+        Step(
+            "critic",
+            idx,
+            critic_input,
+            critic_out,
+            token_usage=critic_token_usage,
+            model_used=critic_model_used,
+        )
+    )
     idx += 1
 
     # 5. executor
