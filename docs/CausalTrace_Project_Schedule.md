@@ -205,7 +205,7 @@ section's.
   Status: In Progress | Owner: | Notes: agent-level llm_based_plan_with_usage done & tested; pipeline.py's run_pipeline() still calls plain planner_agent(), Step has no token_usage/model_used fields — not yet wired into the real pipeline
 - [x] `CT-1.6.2` Add llm_based_retrieve to retriever.py, schema-constrained to the 3 fixed policy_ids; thread llm_client through pipeline.py's retriever stage
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.6.3` Add optional LLM-phrased `reasoning` to critic.py (decision/return_window_days/days_since_order stay 100% rule-based); thread llm_client through pipeline.py's critic stage
+- [x] `CT-1.6.3` Add optional LLM-phrased `reasoning` to critic.py (decision/return_window_days/days_since_order stay 100% rule-based); thread llm_client through pipeline.py's critic stage
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
   Status: Not Started | Owner: | Notes:

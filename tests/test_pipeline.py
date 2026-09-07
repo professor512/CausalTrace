@@ -279,3 +279,104 @@ def test_retriever_force_policy_id_takes_priority_over_llm_client():
     assert retriever_step.output["policy_id"] == "standard_30_day"
     assert retriever_step.token_usage is None  # deterministic path, nothing billed
     assert run.final_output["response_text"] == "Yes, eligible for return"  # wrongly approved, as CT-1.1.10 expects
+
+
+# --------------------------------------------------------------------------
+# CT-1.6.3 — critic's LLM-phrased-reasoning path wired through the real
+# orchestrator. Critically: decision-dependent exact_match golden tests
+# (golden-2/golden-3) must still pass byte-for-byte, since executor's
+# response_text for return_eligibility never reads `reasoning` on the
+# happy path — only `decision`, which the LLM never touches.
+# --------------------------------------------------------------------------
+def test_critic_step_captures_real_token_usage_when_llm_client_supplied():
+    """golden-2 query, full 3-stage fake client (planner -> retriever ->
+    critic all share one llm_client, same as a real run). Verifies each
+    stage captures its own usage independently and the final answer is
+    still correct despite the reasoning text being LLM-rephrased."""
+    import json as _json
+    planner_fake_json = _json.dumps({"query_type": "return_eligibility", "needs_order_lookup": True, "needs_policy_lookup": True, "order_id": "1042"})
+    retriever_fake_json = _json.dumps({"policy_id": "standard_30_day"})
+    critic_fake_text = "Purchased 10 days ago, comfortably within the 30-day standard window."
+
+    class _MultiCallFakeModels:
+        def __init__(self):
+            self._call_count = 0
+
+        def generate_content(self, model, contents, config=None):
+            self._call_count += 1
+            if self._call_count == 1:
+                return _FakeResponseWithUsage(planner_fake_json, _FakeUsageMetadata(42, 8, 50))
+            if self._call_count == 2:
+                return _FakeResponseWithUsage(retriever_fake_json, _FakeUsageMetadata(30, 5, 35))
+            return _FakeResponseWithUsage(critic_fake_text, _FakeUsageMetadata(60, 12, 72))
+
+    class _MultiCallFakeClient:
+        def __init__(self):
+            self.models = _MultiCallFakeModels()
+
+    client = _MultiCallFakeClient()
+    run = run_pipeline("Can I return order #1042, a blender bought 10 days ago?", llm_client=client)
+
+    critic_step = run.step("critic")
+    assert critic_step is not None
+    assert critic_step.output["decision"] == "eligible"
+    assert critic_step.output["reasoning"] == critic_fake_text
+    assert critic_step.token_usage == {"prompt_tokens": 60, "completion_tokens": 12, "total_tokens": 72}
+    assert critic_step.model_used == "gemini-3.5-flash-lite"
+
+    # each stage captured its OWN usage, not a shared/overwritten value
+    assert run.step("planner").token_usage == {"prompt_tokens": 42, "completion_tokens": 8, "total_tokens": 50}
+    assert run.step("retriever").token_usage == {"prompt_tokens": 30, "completion_tokens": 5, "total_tokens": 35}
+
+    # exact_match golden-2 check still passes — LLM rephrasing of
+    # `reasoning` never touched `decision`, which is all executor reads
+    # for the return_eligibility happy path
+    assert run.final_output["response_text"] == "Yes, eligible for return"
+
+
+def test_critic_step_has_no_token_usage_without_llm_client():
+    run = run_pipeline("Can I return order #1042, a blender bought 10 days ago?")
+    critic_step = run.step("critic")
+    assert critic_step.token_usage is None
+    assert critic_step.model_used is None
+    assert critic_step.output["decision"] == "eligible"
+
+
+def test_critic_llm_phrasing_does_not_break_injected_context_truncation():
+    """CT-1.1.11 must still corrupt exactly the same thing even when the
+    critic's reasoning is LLM-phrased — decision falls back to
+    not_eligible, used_fallback=True, final response_text still the wrong
+    (but deterministically wrong) fixed string."""
+    import json as _json
+    planner_fake_json = _json.dumps({"query_type": "return_eligibility", "needs_order_lookup": True, "needs_policy_lookup": True, "order_id": "1042"})
+    retriever_fake_json = _json.dumps({"policy_id": "standard_30_day"})
+    critic_fake_text = "Cannot confirm the purchase date, so eligibility is not established."
+
+    class _MultiCallFakeModels:
+        def __init__(self):
+            self._call_count = 0
+
+        def generate_content(self, model, contents, config=None):
+            self._call_count += 1
+            if self._call_count == 1:
+                return _FakeResponseWithUsage(planner_fake_json, _FakeUsageMetadata(42, 8, 50))
+            if self._call_count == 2:
+                return _FakeResponseWithUsage(retriever_fake_json, _FakeUsageMetadata(30, 5, 35))
+            return _FakeResponseWithUsage(critic_fake_text, _FakeUsageMetadata(20, 10, 30))
+
+    class _MultiCallFakeClient:
+        def __init__(self):
+            self.models = _MultiCallFakeModels()
+
+    client = _MultiCallFakeClient()
+    run = run_pipeline(
+        "Can I return order #1042, a blender bought 10 days ago?",
+        llm_client=client,
+        truncate_fields=["order_date", "status"],
+    )
+
+    critic_step = run.step("critic")
+    assert critic_step.output["decision"] == "not_eligible"  # still wrong, as CT-1.1.11 expects
+    assert critic_step.output["used_fallback"] is True
+    assert critic_step.output["reasoning"] == critic_fake_text
+    assert run.final_output["response_text"] == "No, outside the return window"

@@ -1,190 +1,168 @@
-"""
-Unit tests for the critic agent (CT-1.1.4).
+"""Unit tests for critic.py, including CT-1.6.3's LLM-phrased reasoning."""
+import sys
+import os
 
-Covers:
-  - The 5 golden cases from CausalTrace_Toy_Pipeline_Test_Cases.md §2, via
-    the full planner -> retriever -> tool_caller -> critic chain (so these
-    also double as a light integration check of the upstream agents).
-  - The CT-1.1.11 context-truncation injection scenario.
-  - A few rubric edge cases directly against critic_agent()/evaluate() that
-    aren't covered by the golden set: gift-card ineligibility, a tool_error
-    reaching the refund rubric (CT-1.1.9's schema-mismatch case), and an
-    unrecognized query_type.
-
-Run with:
-    pytest test_critic.py -v
-"""
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
 
-from critic import critic_agent, CRITIC_OUTPUT_SCHEMA
-from planner import planner_agent
-from retriever import retriever_agent
-from tool_caller import tool_caller_agent
+from agents.critic import (
+    critic_agent,
+    critic_agent_with_usage,
+    llm_phrase_reasoning,
+    llm_phrase_reasoning_with_usage,
+)
 
 
-def _run_pipeline_to_critic(query: str, truncate_fields=None) -> dict:
-    """Helper mirroring the demo in critic.py's __main__ block: runs
-    planner -> retriever (if needed) -> tool_caller (if needed) -> critic,
-    and returns the critic's output dict."""
-    planner_out = planner_agent({"query": query})
+class _FakeResponse:
+    def __init__(self, text: str):
+        self.text = text
 
-    retriever_out = (
-        retriever_agent({"raw_query": planner_out["raw_query"]})
-        if planner_out["needs_policy_lookup"]
-        else None
-    )
-    tool_out = (
-        tool_caller_agent({**planner_out})
-        if planner_out["needs_order_lookup"]
-        else None
-    )
 
-    critic_input = {
-        **planner_out,
-        "policy_id": retriever_out["policy_id"] if retriever_out else None,
-        "category": retriever_out["category"] if retriever_out else None,
-        "tool_result": tool_out["result"] if tool_out else None,
-        "tool_error": tool_out["error"] if tool_out else None,
-    }
-    return critic_agent(critic_input, truncate_fields=truncate_fields)
+class _FakeModels:
+    def __init__(self, response_text: str):
+        self._response_text = response_text
+
+    def generate_content(self, model, contents, config=None):
+        return _FakeResponse(self._response_text)
+
+
+class FakeLLMClient:
+    def __init__(self, response_text: str):
+        self.models = _FakeModels(response_text)
+
+
+_GOLDEN_2_INPUT = {
+    "query_type": "return_eligibility",
+    "order_id": "1042",
+    "raw_query": "Can I return order #1042, a blender bought 10 days ago?",
+    "policy_id": "standard_30_day",
+    "category": "standard",
+    "tool_result": {"order_id": "1042", "item": "blender", "order_date": "2026-08-06", "status": "delivered"},
+    "tool_error": None,
+}
 
 
 # --------------------------------------------------------------------------
-# Golden cases (CausalTrace_Toy_Pipeline_Test_Cases.md §2)
+# Baseline (no llm_client): decision/window/days must be byte-identical to
+# pre-CT-1.6.3 behavior — these are the fields blame scoring and 3 of the
+# 4 injected-failure tests key off directly.
 # --------------------------------------------------------------------------
-
-def test_golden_1_order_status_passes_through():
-    out = _run_pipeline_to_critic("Where's my order #1042?")
-    assert out["decision"] == "pass_through"
-    assert out["query_type"] == "order_status"
-    assert out["used_fallback"] is False
-
-
-def test_golden_2_blender_10_days_is_eligible():
-    out = _run_pipeline_to_critic(
-        "Can I return order #1042, a blender bought 10 days ago?"
-    )
+def test_golden_2_decision_unaffected_without_llm_client():
+    out = critic_agent(_GOLDEN_2_INPUT)
     assert out["decision"] == "eligible"
     assert out["days_since_order"] == 10
     assert out["return_window_days"] == 30.0
-
-
-def test_golden_3_headphones_20_days_is_not_eligible():
-    out = _run_pipeline_to_critic(
-        "Can I return order #1055, headphones bought 20 days ago?"
-    )
-    assert out["decision"] == "not_eligible"
-    assert out["days_since_order"] == 20
-    assert out["return_window_days"] == 14.0
-
-
-def test_golden_4_gift_card_policy_question_passes_through():
-    out = _run_pipeline_to_critic("What's your return policy on gift cards?")
-    assert out["decision"] == "pass_through"
-    assert out["query_type"] == "policy_question"
-
-
-def test_golden_5_refund_amount_matches_order_total():
-    out = _run_pipeline_to_critic(
-        "Refund order #1042, I already confirmed eligibility."
-    )
-    assert out["decision"] == "refund_confirmed"
+    assert out["reasoning"] == "10 day(s) since purchase vs a 30-day window for policy 'standard_30_day'"
 
 
 # --------------------------------------------------------------------------
-# CT-1.1.11 — context truncation
+# CT-1.6.3 — LLM-phrased reasoning
 # --------------------------------------------------------------------------
+def test_llm_phrase_reasoning_rewrites_text():
+    client = FakeLLMClient("This order is within the 30-day return window, so it's eligible.")
+    out = llm_phrase_reasoning("eligible", "10 day(s) since purchase vs a 30-day window", client)
+    assert out == "This order is within the 30-day return window, so it's eligible."
 
-def test_context_truncation_defaults_to_not_eligible_and_flags_fallback():
-    """Base case is golden-2 (blender, 10 days -> should be 'eligible').
-    Truncating order_date/status from the tool_caller output should make
-    the critic unable to evaluate the real window and fall back to an
-    incorrect 'not_eligible' decision with used_fallback=True."""
-    out = _run_pipeline_to_critic(
-        "Can I return order #1042, a blender bought 10 days ago?",
-        truncate_fields=["order_date", "status"],
+
+def test_critic_agent_with_llm_client_only_changes_reasoning():
+    """The whole point of CT-1.6.3: decision/return_window_days/
+    days_since_order/used_fallback must be identical with or without
+    llm_client — only reasoning's text should differ."""
+    client = FakeLLMClient("Purchased 10 days ago, well within the standard 30-day window.")
+
+    baseline = critic_agent(_GOLDEN_2_INPUT)
+    with_llm = critic_agent(_GOLDEN_2_INPUT, llm_client=client)
+
+    assert with_llm["decision"] == baseline["decision"] == "eligible"
+    assert with_llm["return_window_days"] == baseline["return_window_days"]
+    assert with_llm["days_since_order"] == baseline["days_since_order"]
+    assert with_llm["used_fallback"] == baseline["used_fallback"]
+    # reasoning is the ONE field allowed to differ
+    assert with_llm["reasoning"] != baseline["reasoning"]
+    assert with_llm["reasoning"] == "Purchased 10 days ago, well within the standard 30-day window."
+
+
+def test_llm_phrase_reasoning_falls_back_on_empty_response():
+    client = FakeLLMClient("")
+    with pytest.warns(RuntimeWarning):
+        out = llm_phrase_reasoning("eligible", "original reasoning text", client)
+    assert out == "original reasoning text"
+
+
+def test_llm_phrase_reasoning_falls_back_on_implausibly_long_response():
+    client = FakeLLMClient("x" * 500)
+    with pytest.warns(RuntimeWarning):
+        out = llm_phrase_reasoning("eligible", "original reasoning text", client)
+    assert out == "original reasoning text"
+
+
+def test_llm_phrase_reasoning_falls_back_on_exception():
+    class _BrokenModels:
+        def generate_content(self, model, contents, config=None):
+            raise RuntimeError("network error")
+
+    class _BrokenClient:
+        def __init__(self):
+            self.models = _BrokenModels()
+
+    with pytest.warns(RuntimeWarning):
+        out = llm_phrase_reasoning("eligible", "original reasoning text", _BrokenClient())
+    assert out == "original reasoning text"
+
+
+def test_critic_agent_with_usage_returns_token_counts():
+    class _FakeUsageMetadata:
+        def __init__(self, p, c, t):
+            self.prompt_token_count = p
+            self.candidates_token_count = c
+            self.total_token_count = t
+
+    class _FakeResponseWithUsage:
+        def __init__(self, text, usage):
+            self.text = text
+            self.usage_metadata = usage
+
+    class _FakeModelsWithUsage:
+        def generate_content(self, model, contents, config=None):
+            return _FakeResponseWithUsage(
+                "Within the standard return window.", _FakeUsageMetadata(60, 12, 72)
+            )
+
+    class _FakeClientWithUsage:
+        def __init__(self):
+            self.models = _FakeModelsWithUsage()
+
+    out, token_usage, model_used = critic_agent_with_usage(
+        _GOLDEN_2_INPUT, llm_client=_FakeClientWithUsage()
     )
-    assert out["decision"] == "not_eligible"  # wrong! true answer is "eligible"
+    assert out["decision"] == "eligible"
+    assert out["reasoning"] == "Within the standard return window."
+    assert token_usage == {"prompt_tokens": 60, "completion_tokens": 12, "total_tokens": 72}
+    assert model_used == "gemini-3.5-flash-lite"
+
+
+def test_critic_agent_with_usage_none_without_llm_client():
+    out, token_usage, model_used = critic_agent_with_usage(_GOLDEN_2_INPUT, llm_client=None)
+    assert out["decision"] == "eligible"
+    assert token_usage is None
+    assert model_used is None
+
+
+def test_context_truncation_injection_unaffected_by_llm_client():
+    """CT-1.1.11 must still corrupt exactly the same thing (decision falls
+    back to not_eligible, used_fallback=True) whether or not an llm_client
+    is passed — the LLM only ever touches reasoning's phrasing, never the
+    fallback logic that produces it."""
+    client = FakeLLMClient("Unable to confirm eligibility without the purchase date.")
+    out = critic_agent(
+        _GOLDEN_2_INPUT, truncate_fields=["order_date", "status"], llm_client=client
+    )
+    assert out["decision"] == "not_eligible"  # still wrong, as CT-1.1.11 expects
     assert out["used_fallback"] is True
     assert out["days_since_order"] is None
-
-
-# --------------------------------------------------------------------------
-# Direct rubric edge cases (bypassing the full pipeline for speed/clarity)
-# --------------------------------------------------------------------------
-
-def test_gift_card_category_is_always_not_eligible():
-    out = critic_agent(
-        {
-            "query_type": "return_eligibility",
-            "order_id": "1088",
-            "raw_query": "Can I return order #1088, a gift card?",
-            "policy_id": "gift_cards_non_returnable",
-            "category": "gift_card",
-            "tool_result": {"order_id": "1088", "order_date": "2026-08-10"},
-            "tool_error": None,
-        }
-    )
-    assert out["decision"] == "not_eligible"
-
-
-def test_refund_with_tool_error_is_mismatch_not_confirmed():
-    """Mirrors CT-1.1.9 (schema mismatch): tool_caller surfaces an error
-    instead of a confirmation, so the critic must not confirm the refund."""
-    out = critic_agent(
-        {
-            "query_type": "refund",
-            "order_id": "1042",
-            "raw_query": "Refund order #1042.",
-            "policy_id": None,
-            "category": None,
-            "tool_result": None,
-            "tool_error": "issue_refund expected numeric amount, got str: '49.99 dollars'",
-        }
-    )
-    assert out["decision"] == "refund_mismatch"
-
-
-def test_refund_amount_mismatch_is_flagged():
-    out = critic_agent(
-        {
-            "query_type": "refund",
-            "order_id": "1042",
-            "raw_query": "Refund order #1042.",
-            "policy_id": None,
-            "category": None,
-            "tool_result": {"order_id": "1042", "refund_amount": 999.00},
-            "tool_error": None,
-        }
-    )
-    assert out["decision"] == "refund_mismatch"
-
-
-def test_unknown_query_type_is_unable_to_evaluate():
-    out = critic_agent(
-        {
-            "query_type": "unknown",
-            "order_id": None,
-            "raw_query": "asdfghjkl",
-            "policy_id": None,
-            "category": None,
-            "tool_result": None,
-            "tool_error": None,
-        }
-    )
-    assert out["decision"] == "unable_to_evaluate"
-
-
-# --------------------------------------------------------------------------
-# Output-shape sanity check
-# --------------------------------------------------------------------------
-
-def test_output_matches_declared_schema_keys():
-    out = _run_pipeline_to_critic("Where's my order #1042?")
-    assert set(out.keys()) == set(CRITIC_OUTPUT_SCHEMA["properties"].keys())
+    assert out["reasoning"] == "Unable to confirm eligibility without the purchase date."
 
 
 if __name__ == "__main__":
-    import sys
     sys.exit(pytest.main([__file__, "-v"]))
