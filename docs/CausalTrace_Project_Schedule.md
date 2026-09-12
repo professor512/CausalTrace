@@ -207,7 +207,7 @@ section's.
   Status: Not Started | Owner: | Notes:
 - [x] `CT-1.6.3` Add optional LLM-phrased `reasoning` to critic.py (decision/return_window_days/days_since_order stay 100% rule-based); thread llm_client through pipeline.py's critic stage
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
+- [x] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.6.5` 🧪 Full regression: confirm all 9 golden/injected test_pipeline.py cases still pass with LLM wiring enabled (both llm_client=None and llm_client=<fake/real client> paths)
   Status: Not Started | Owner: | Notes:

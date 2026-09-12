@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from critic import critic_agent, critic_agent_with_usage
-from executor import executor_agent
+from executor import executor_agent, executor_agent_with_usage
 from planner import llm_based_plan_with_usage, planner_agent
 from retriever import llm_based_retrieve_with_usage, retriever_agent
 from tool_caller import tool_caller_agent
@@ -178,6 +178,19 @@ def run_pipeline(
     idx += 1
 
     # 5. executor
+    #
+    # CT-1.6.4: when llm_client is supplied, route through
+    # executor_agent_with_usage so this Step captures real
+    # token_usage/model_used. Only the order_status/policy_question
+    # branches inside executor.py ever actually call the LLM — the
+    # return_eligibility (exact_match) and refund (schema_valid) branches
+    # ignore llm_client entirely by construction, so golden-2/3/5 and
+    # their CT-1.1.10/CT-1.1.11 failure-injected counterparts are
+    # unaffected by whether llm_client is set here. `category` is threaded
+    # through from retriever_out (when the retriever ran) solely so the
+    # policy_question guardrail (executor.py's
+    # `_validate_policy_question_text`) knows which keywords a rewrite
+    # must retain; the templated path ignores it.
     executor_input = {
         **planner_out,
         "decision": critic_out["decision"],
@@ -185,9 +198,26 @@ def run_pipeline(
         "tool_result": tool_out["result"] if tool_out else None,
         "tool_error": tool_out["error"] if tool_out else None,
         "policy_text": retriever_out["policy_text"] if retriever_out else None,
+        "category": retriever_out["category"] if retriever_out else None,
     }
-    executor_out = executor_agent(executor_input)
-    run.steps.append(Step("executor", idx, executor_input, executor_out))
+    if llm_client is not None:
+        executor_out, executor_token_usage, executor_model_used = executor_agent_with_usage(
+            executor_input, llm_client=llm_client
+        )
+    else:
+        executor_out = executor_agent(executor_input)
+        executor_token_usage, executor_model_used = None, None
+
+    run.steps.append(
+        Step(
+            "executor",
+            idx,
+            executor_input,
+            executor_out,
+            token_usage=executor_token_usage,
+            model_used=executor_model_used,
+        )
+    )
 
     run.final_output = executor_out
     return run
