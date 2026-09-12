@@ -209,7 +209,7 @@ section's.
   Status: Not Started | Owner: | Notes:
 - [x] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.6.5` 🧪 Full regression: confirm all 9 golden/injected test_pipeline.py cases still pass with LLM wiring enabled (both llm_client=None and llm_client=<fake/real client> paths)
+- [x] `CT-1.6.5` 🧪 Full regression: confirm all 9 golden/injected test_pipeline.py cases still pass with LLM wiring enabled (both llm_client=None and llm_client=<fake/real client> paths)
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.6.6` Decision: tool_caller — confirmed no LLM role (args already structured from planner's output, no NL parsing step exists), explicitly marked Skipped with rationale
   Status: Not Started | Owner: | Notes:
