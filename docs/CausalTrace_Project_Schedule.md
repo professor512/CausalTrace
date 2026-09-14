@@ -135,11 +135,11 @@
   Status: Not Started | Owner: | Notes:
 
 ### 1.2 Instrumentation Layer
-- [ ] `CT-1.2.1` Design instrumentation interface (decorator or context manager) that wraps any agent call
+- [x] `CT-1.2.1` Design instrumentation interface (decorator or context manager) that wraps any agent call
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.2.2` Capture per-call: input, output, tool calls, token usage, timestamp, latency
+- [x] `CT-1.2.2` Capture per-call: input, output, tool calls, token usage, timestamp, latency
   Status: Not Started | Owner: | Notes: depends on CT-1.6.* landing first so extraction hooks are built against real LLM paths, not stubs
-- [ ] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
+- [x] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
   Status: Not Started | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
