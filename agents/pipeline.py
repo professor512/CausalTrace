@@ -1,14 +1,51 @@
+"""
+Pipeline orchestrator — CausalTrace toy pipeline (CT-1.1.6, wired for
+instrumentation per CT-1.2.4).
+
+CT-1.2.4 asks for instrumentation to be integrated into all 5 toy-pipeline
+agents. Two call shapes exist in this codebase, and each needs a different
+integration:
+
+  1. The deterministic path (`planner_agent`, `retriever_agent`,
+     `tool_caller_agent`, `critic_agent`, `executor_agent` called with
+     `llm_client=None`) — each of these five functions is now decorated
+     with `@instrument(...)` at its own definition site (see agents/*.py).
+     They self-record into whatever Trace is active via `active_trace`,
+     with zero help needed from this file. Non-invasive: called with no
+     active trace (every existing unit test), they're pure passthroughs.
+
+  2. The LLM-backed path (`llm_based_plan_with_usage`,
+     `llm_based_retrieve_with_usage`, `critic_agent_with_usage`,
+     `executor_agent_with_usage`) — these bypass the decorated
+     `*_agent` functions entirely (that's the whole point: only the raw
+     google-genai response carries real `token_usage`/`model_used`, and
+     that response never survives into the `*_agent` functions' plain
+     dict output). So *this* file wraps those calls in
+     `instrumented_call(...)` directly, exactly the pattern prototyped in
+     `tests/test_instrumentation.py`'s `_instrumented_llm_planner_agent`
+     — promoted here from test scaffolding into the real orchestrator.
+
+Either way, whether a node's real recording happens via the `@instrument`
+decorator or via `instrumented_call` here, the result is the same: a
+single `Trace`, one node per stage that actually ran, in order, with
+sequential edges between them — built automatically whenever
+`run_pipeline` executes inside a `with active_trace(trace):` block. With
+no active trace (the default), this file's behavior, and every existing
+`PipelineRun`/`Step`-based caller, is completely unchanged.
+"""
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from critic import critic_agent, critic_agent_with_usage
-from executor import executor_agent, executor_agent_with_usage
-from planner import llm_based_plan_with_usage, planner_agent
-from retriever import llm_based_retrieve_with_usage, retriever_agent
-from tool_caller import tool_caller_agent
+from critic import CRITIC_OUTPUT_SCHEMA, critic_agent, critic_agent_with_usage
+from executor import EXECUTOR_OUTPUT_SCHEMA, executor_agent, executor_agent_with_usage
+from planner import PLANNER_OUTPUT_SCHEMA, llm_based_plan_with_usage, planner_agent
+from retriever import RETRIEVER_OUTPUT_SCHEMA, llm_based_retrieve_with_usage, retriever_agent
+from tool_caller import TOOL_CALLER_OUTPUT_SCHEMA, tool_caller_agent
+
+from instrumentation.instrument import Trace, get_active_trace, instrumented_call
 
 
 AGENT_SEQUENCE = ("planner", "retriever", "tool_caller", "critic", "executor")
@@ -54,6 +91,32 @@ class PipelineRun:
         }
 
 
+def _capture_llm_stage(
+    trace: Optional[Trace],
+    agent_role: str,
+    input_data: dict,
+    schema: dict,
+    llm_fn: Callable[[], tuple[dict, Optional[dict], Optional[str]]],
+) -> tuple[dict, Optional[dict], Optional[str]]:
+    """Runs `llm_fn` (which calls one of the `*_with_usage` helpers
+    directly, bypassing the decorated `*_agent` function) and, if a trace
+    is active, records it as a Node via `instrumented_call` — since
+    `llm_fn` never goes through the `@instrument`-decorated agent
+    function, nothing would self-record otherwise.
+
+    `llm_fn` must return `(output_dict, token_usage, model_used)`.
+    """
+    if trace is None:
+        return llm_fn()
+
+    with instrumented_call(
+        agent_role, input_data, expected_output_schema=schema
+    ) as call:
+        output, token_usage, model_used = llm_fn()
+        call.set_output(output, token_usage=token_usage, model_used=model_used)
+    return output, token_usage, model_used
+
+
 def run_pipeline(
     query: str,
     *,
@@ -66,14 +129,19 @@ def run_pipeline(
 ) -> PipelineRun:
     run = PipelineRun(raw_query=query)
     idx = 0
+    trace = get_active_trace()  # CT-1.2.4: None unless a `with active_trace(...)` is open
 
     # 1. planner
     if llm_client is not None:
-        planner_result, planner_token_usage, planner_model_used = llm_based_plan_with_usage(
-            query, llm_client
+        def _planner_llm_fn():
+            result, token_usage, model_used = llm_based_plan_with_usage(query, llm_client)
+            return result.to_dict(), token_usage, model_used
+
+        planner_out, planner_token_usage, planner_model_used = _capture_llm_stage(
+            trace, "planner", {"query": query}, PLANNER_OUTPUT_SCHEMA, _planner_llm_fn
         )
-        planner_out = planner_result.to_dict()
     else:
+        # planner_agent is @instrument-decorated — self-records if a trace is active.
         planner_out = planner_agent({"query": query}, llm_client=None)
         planner_token_usage, planner_model_used = None, None
 
@@ -89,16 +157,8 @@ def run_pipeline(
     )
     idx += 1
 
-    # 2. retriever
-    #
-    # CT-1.6.2: mirrors the planner stage's pattern — when llm_client is
-    # supplied, route through llm_based_retrieve_with_usage so this Step
-    # captures real token_usage/model_used. force_policy_id (the CT-1.1.10
-    # stale-retrieval injection hook) always takes priority over the LLM
-    # path and stays fully deterministic — retrieve()'s own priority rule,
-    # mirrored here so the injected-failure test still exercises exactly
-    # the keyword-lookup code path it was designed to corrupt, regardless
-    # of whether an llm_client happens to be passed.
+    # 2. retriever — force_policy_id (CT-1.1.10) always takes priority over
+    # the LLM path and stays on the deterministic (self-recording) branch.
     retriever_out: Optional[dict] = None
     retriever_token_usage, retriever_model_used = None, None
     if planner_out["needs_policy_lookup"]:
@@ -107,10 +167,15 @@ def run_pipeline(
             retriever_input["force_policy_id"] = force_policy_id
 
         if llm_client is not None and force_policy_id is None:
-            retriever_result, retriever_token_usage, retriever_model_used = (
-                llm_based_retrieve_with_usage(planner_out["raw_query"], llm_client)
+            def _retriever_llm_fn():
+                result, token_usage, model_used = llm_based_retrieve_with_usage(
+                    planner_out["raw_query"], llm_client
+                )
+                return result.to_dict(), token_usage, model_used
+
+            retriever_out, retriever_token_usage, retriever_model_used = _capture_llm_stage(
+                trace, "retriever", retriever_input, RETRIEVER_OUTPUT_SCHEMA, _retriever_llm_fn
             )
-            retriever_out = retriever_result.to_dict()
         else:
             retriever_out = retriever_agent(retriever_input)
 
@@ -126,7 +191,8 @@ def run_pipeline(
         )
     idx += 1
 
-    # 3. tool_caller
+    # 3. tool_caller — deterministic-only, always self-records via its
+    # decorator (with the extract_tool_calls hook wired at definition site).
     tool_out: Optional[dict] = None
     if planner_out["needs_order_lookup"]:
         tool_input = dict(planner_out)
@@ -141,15 +207,6 @@ def run_pipeline(
     idx += 1
 
     # 4. critic — always runs.
-    #
-    # CT-1.6.3: when llm_client is supplied, route through
-    # critic_agent_with_usage so this Step captures real
-    # token_usage/model_used. Unlike retriever's force_policy_id, there's
-    # no priority conflict to resolve here — critic's `decision` (and
-    # every field except `reasoning`) is computed identically by
-    # evaluate() regardless of whether an llm_client is present, so
-    # truncate_fields (CT-1.1.11's context-truncation injection hook)
-    # keeps working unchanged either way.
     critic_input = {
         **planner_out,
         "policy_id": retriever_out["policy_id"] if retriever_out else None,
@@ -158,8 +215,13 @@ def run_pipeline(
         "tool_error": tool_out["error"] if tool_out else None,
     }
     if llm_client is not None:
-        critic_out, critic_token_usage, critic_model_used = critic_agent_with_usage(
-            critic_input, truncate_fields=truncate_fields, llm_client=llm_client
+        def _critic_llm_fn():
+            return critic_agent_with_usage(
+                critic_input, truncate_fields=truncate_fields, llm_client=llm_client
+            )
+
+        critic_out, critic_token_usage, critic_model_used = _capture_llm_stage(
+            trace, "critic", critic_input, CRITIC_OUTPUT_SCHEMA, _critic_llm_fn
         )
     else:
         critic_out = critic_agent(critic_input, truncate_fields=truncate_fields)
@@ -178,19 +240,6 @@ def run_pipeline(
     idx += 1
 
     # 5. executor
-    #
-    # CT-1.6.4: when llm_client is supplied, route through
-    # executor_agent_with_usage so this Step captures real
-    # token_usage/model_used. Only the order_status/policy_question
-    # branches inside executor.py ever actually call the LLM — the
-    # return_eligibility (exact_match) and refund (schema_valid) branches
-    # ignore llm_client entirely by construction, so golden-2/3/5 and
-    # their CT-1.1.10/CT-1.1.11 failure-injected counterparts are
-    # unaffected by whether llm_client is set here. `category` is threaded
-    # through from retriever_out (when the retriever ran) solely so the
-    # policy_question guardrail (executor.py's
-    # `_validate_policy_question_text`) knows which keywords a rewrite
-    # must retain; the templated path ignores it.
     executor_input = {
         **planner_out,
         "decision": critic_out["decision"],
@@ -201,8 +250,11 @@ def run_pipeline(
         "category": retriever_out["category"] if retriever_out else None,
     }
     if llm_client is not None:
-        executor_out, executor_token_usage, executor_model_used = executor_agent_with_usage(
-            executor_input, llm_client=llm_client
+        def _executor_llm_fn():
+            return executor_agent_with_usage(executor_input, llm_client=llm_client)
+
+        executor_out, executor_token_usage, executor_model_used = _capture_llm_stage(
+            trace, "executor", executor_input, EXECUTOR_OUTPUT_SCHEMA, _executor_llm_fn
         )
     else:
         executor_out = executor_agent(executor_input)
