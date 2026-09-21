@@ -141,7 +141,7 @@
   Status: Not Started | Owner: | Notes: depends on CT-1.6.* landing first so extraction hooks are built against real LLM paths, not stubs
 - [x] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
+- [x] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
   Status: Not Started | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
 - [ ] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
   Status: Not Started | Owner: | Notes:
