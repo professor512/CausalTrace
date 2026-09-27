@@ -4,6 +4,8 @@ import warnings
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, List, Optional
+
+from instrumentation.instrument import instrument
 from tool_caller import _ORDER_TABLE, FIXTURE_TODAY
 
 AGENT_ROLE = "critic"
@@ -82,27 +84,17 @@ def evaluate(query_type, order_id, policy_id, category, tool_result, tool_error)
         return CriticOutput(decision, reasoning, query_type, order_id, policy_id, None, None, False)
     return CriticOutput("unable_to_evaluate", f"no rubric defined for query_type '{query_type}'", query_type, order_id, policy_id, None, None, False)
 
+
+# --------------------------------------------------------------------------
+# CT-1.2.4 — instrumented at the definition site, same rationale as
+# planner_agent/retriever_agent. `truncate_fields` (CT-1.1.11's injection
+# hook) lives in `input_data` via the caller's kwargs and is captured
+# verbatim since `@instrument`'s wrapper forwards *args/**kwargs untouched.
+# --------------------------------------------------------------------------
+@instrument(AGENT_ROLE, CRITIC_OUTPUT_SCHEMA)
 def critic_agent(
     input_data: dict, truncate_fields: Optional[List[str]] = None, llm_client=None
 ) -> dict:
-    """Agent-call interface expected by the instrumentation wrapper
-    (CT-1.2.1): plain dict in, plain dict out.
-
-    `llm_client`: optional (CT-1.6.3). When supplied, `reasoning` is
-    rephrased into more natural language via `llm_phrase_reasoning` —
-    everything else (`decision`, `return_window_days`, `days_since_order`,
-    `used_fallback`) is computed by `evaluate()` exactly as before and is
-    never touched by the LLM. `None` (default) keeps this 100%
-    rule-based, matching every existing golden/injected test's
-    expectations — same default-to-deterministic contract as
-    `planner_agent`/`retriever_agent`.
-
-    Callers that also need `token_usage`/`model_used` for instrumentation
-    (e.g. `pipeline.py`) should use `critic_agent_with_usage` instead —
-    kept separate so this function's return type stays a plain dict, as
-    every other call site (including every existing test) already
-    depends on.
-    """
     query_type = input_data.get("query_type", "unknown")
     order_id = input_data.get("order_id")
     raw_query = input_data.get("raw_query", "")
@@ -121,17 +113,6 @@ def critic_agent(
     return result.to_dict()
 
 
-# --------------------------------------------------------------------------
-# LLM-phrased reasoning (CT-1.6.3). The LLM's ONLY job is to rewrite the
-# already-computed `reasoning` string into more natural language — never
-# to decide anything. `decision`/`return_window_days`/`days_since_order`
-# are produced by `evaluate()` above and passed to the LLM as fixed
-# context, not derived from its output. This mirrors scope-doc principle
-# 4 ("explanations must be grounded, never invented") applied one layer
-# early — the causal-engine-facing rubric (`decision`) must stay
-# deterministic and auditable, since blame scoring (CT-2.*) and 3 of the
-# 4 injected-failure tests key off it directly.
-# --------------------------------------------------------------------------
 _CRITIC_REASONING_PROMPT_TEMPLATE = """You are the critic agent in an \
 e-commerce customer-support pipeline. A rule-based check already reached \
 the decision and reasoning below. Rewrite ONLY the reasoning in clear, \
@@ -153,12 +134,6 @@ Original reasoning: {reasoning}
 def _llm_phrase_reasoning_impl(
     decision: str, reasoning: str, llm_client
 ) -> tuple[str, Optional[Any]]:
-    """Shared implementation behind `llm_phrase_reasoning` and
-    `llm_phrase_reasoning_with_usage`, mirroring the `_llm_based_*_impl`
-    split used in `planner.py`/`retriever.py`. Returns
-    `(reasoning_text, raw_response)`; `raw_response` is `None` if the
-    call fell back to the original rule-based `reasoning` unchanged.
-    """
     try:
         model_name = _resolve_model_name()
         prompt = _CRITIC_REASONING_PROMPT_TEMPLATE.format(
@@ -170,20 +145,11 @@ def _llm_phrase_reasoning_impl(
         )
         text = (response.text or "").strip()
 
-        # Guard against a degenerate response (empty, or implausibly long
-        # — a sign the model ignored the "one short sentence" instruction
-        # and is padding/rambling/refusing) rather than trusting anything
-        # non-empty. This is a soft check, not a hard schema constraint
-        # like retriever's policy_id enum — free-text rephrasing can't be
-        # validated the same way, so fail safe on the obvious cases.
         if not text or len(text) > 400:
             raise ValueError(f"implausible reasoning rephrase: {text!r}")
 
         return text, response
-    except Exception as exc:  # noqa: BLE001 — any LLM failure mode
-        # (network, empty/degenerate response) degrades to the original
-        # rule-based reasoning rather than crashing the pipeline run or
-        # silently dropping the reasoning field.
+    except Exception as exc:  # noqa: BLE001
         warnings.warn(
             f"llm_phrase_reasoning failed ({exc!r}); falling back to rule-based reasoning.",
             RuntimeWarning,
@@ -192,15 +158,6 @@ def _llm_phrase_reasoning_impl(
 
 
 def llm_phrase_reasoning(decision: str, reasoning: str, llm_client) -> str:
-    """Rephrase a rule-based `reasoning` string via the CT-0.2.8 Gemini
-    client. Same `llm_client` contract as `planner.llm_based_plan` /
-    `retriever.llm_based_retrieve`.
-
-    Public contract: returns only the rephrased (or, on failure,
-    unchanged) reasoning string. Callers that also need token usage /
-    model name for instrumentation should use
-    `llm_phrase_reasoning_with_usage` instead.
-    """
     text, _response = _llm_phrase_reasoning_impl(decision, reasoning, llm_client)
     return text
 
@@ -208,10 +165,6 @@ def llm_phrase_reasoning(decision: str, reasoning: str, llm_client) -> str:
 def llm_phrase_reasoning_with_usage(
     decision: str, reasoning: str, llm_client
 ) -> tuple[str, Optional[dict], Optional[str]]:
-    """Same behavior as `llm_phrase_reasoning`, but also returns
-    `(token_usage, model_used)` for instrumentation (CT-1.2.2), exactly
-    mirroring `planner.llm_based_plan_with_usage` /
-    `retriever.llm_based_retrieve_with_usage`."""
     model_name = _resolve_model_name()
     text, response = _llm_phrase_reasoning_impl(decision, reasoning, llm_client)
     token_usage = _extract_token_usage(response) if response is not None else None
@@ -223,15 +176,6 @@ def critic_agent_with_usage(
     truncate_fields: Optional[List[str]] = None,
     llm_client=None,
 ) -> tuple[dict, Optional[dict], Optional[str]]:
-    """CT-1.6.3's pipeline-facing entry point — same rule-based
-    computation as `critic_agent`, but also returns `(token_usage,
-    model_used)` so `pipeline.py`'s `Step` can capture real instrumentation
-    data, without changing `critic_agent`'s plain-dict-out contract that
-    every existing call site (including every current test) depends on.
-
-    `token_usage`/`model_used` are `None` when `llm_client` is `None`
-    (no LLM call attempted at all) — same convention as planner/retriever.
-    """
     query_type = input_data.get("query_type", "unknown")
     order_id = input_data.get("order_id")
     raw_query = input_data.get("raw_query", "")
@@ -254,11 +198,6 @@ def critic_agent_with_usage(
 
 
 def _extract_token_usage(response) -> Optional[dict]:
-    """Identical shape/behavior to `planner._extract_token_usage` /
-    `retriever._extract_token_usage` — duplicated rather than imported to
-    keep `critic.py` independently importable, same rationale as
-    `retriever.py`'s copy (architecture doc §9.1: no layer imports
-    another layer's internals, applied between sibling agents too)."""
     usage = getattr(response, "usage_metadata", None)
     if usage is None:
         return None
@@ -270,8 +209,6 @@ def _extract_token_usage(response) -> Optional[dict]:
 
 
 def _resolve_model_name() -> str:
-    """Same fallback-import pattern as `planner._resolve_model_name` /
-    `retriever._resolve_model_name`."""
     try:
         from api.config.llm_client import COUNTERFACTUAL_MODEL
         return COUNTERFACTUAL_MODEL
