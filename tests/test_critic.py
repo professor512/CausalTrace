@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
-from agents.critic import (
+from critic import (
     critic_agent,
     critic_agent_with_usage,
     llm_phrase_reasoning,

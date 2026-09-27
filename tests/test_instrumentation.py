@@ -17,9 +17,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
-from agents.planner import planner_agent, PLANNER_OUTPUT_SCHEMA
-from agents.retriever import retriever_agent, RETRIEVER_OUTPUT_SCHEMA
-from agents.tool_caller import tool_caller_agent, TOOL_CALLER_OUTPUT_SCHEMA
+from planner import planner_agent, PLANNER_OUTPUT_SCHEMA
+from retriever import retriever_agent, RETRIEVER_OUTPUT_SCHEMA
+from tool_caller import tool_caller_agent, TOOL_CALLER_OUTPUT_SCHEMA
 
 from instrumentation.instrument import (
     Trace,

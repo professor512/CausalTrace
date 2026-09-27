@@ -90,6 +90,8 @@ GOLDEN_CASES = [
     ("golden-1", "Where's my order #1042?", {}, ["planner", "tool_caller", "critic", "executor"]),
     ("golden-2", "Can I return order #1042, a blender bought 10 days ago?", {},
      ["planner", "retriever", "tool_caller", "critic", "executor"]),
+    ("golden-3", "Can I return order #1055, headphones bought 20 days ago?", {},
+     ["planner", "retriever", "tool_caller", "critic", "executor"]),
     ("golden-4", "What's your return policy on gift cards?", {}, ["planner", "retriever", "critic", "executor"]),
     ("golden-5", "Refund order #1042, I already confirmed eligibility.", {},
      ["planner", "tool_caller", "critic", "executor"]),
@@ -169,6 +171,31 @@ def test_trace_captures_injected_hallucinated_tool_arg():
     assert tc_node.input["force_order_id"] == "1099"
     assert tc_node.output["args"]["order_id"] == "1099"
     assert tc_node.tool_calls[0]["args"]["order_id"] == "1099"
+
+
+def test_trace_captures_injected_schema_mismatch():
+    """CT-1.1.9: tool_caller is forced to call issue_refund with a
+    non-numeric amount. The trace must still record a complete
+    tool_caller node — carrying the malformed arg verbatim in `input`
+    and `tool_calls`, and the resulting error in `output` — rather than
+    the run failing to produce a node at all. This is exactly what the
+    (future) causal engine's schema-constrained replay (CT-2.1.2) needs
+    to detect and correct against."""
+    trace = Trace()
+    with active_trace(trace):
+        run_pipeline(
+            "Refund order #1042, I already confirmed eligibility.",
+            force_amount="49.99 dollars",
+        )
+
+    tc_node = trace.step("tool_caller")
+    assert tc_node is not None
+    assert tc_node.input["force_amount"] == "49.99 dollars"
+    assert tc_node.output["args"]["amount"] == "49.99 dollars"
+    assert tc_node.output["result"] is None
+    assert tc_node.output["error"] is not None
+    assert tc_node.tool_calls[0]["args"]["amount"] == "49.99 dollars"
+    assert tc_node.tool_calls[0]["mocked_result"] is None
 
 
 def test_trace_captures_injected_stale_retrieval():

@@ -13,7 +13,7 @@ import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from agents.planner import (
+from planner import (
     planner_agent,
     rule_based_plan,
     PLANNER_OUTPUT_SCHEMA,
