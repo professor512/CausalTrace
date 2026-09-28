@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import pytest
 import jsonschema
 
-from agents.retriever import (
+from retriever import (
     RETRIEVER_OUTPUT_SCHEMA,
     keyword_based_retrieve,
     llm_based_retrieve,

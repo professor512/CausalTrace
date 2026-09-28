@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
-from agents.executor import (
+from executor import (
     build_response,
     executor_agent,
     executor_agent_with_usage,
