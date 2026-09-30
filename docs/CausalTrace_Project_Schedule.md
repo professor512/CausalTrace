@@ -143,9 +143,9 @@
   Status: Not Started | Owner: | Notes:
 - [x] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
   Status: Not Started | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
-- [ ] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
+- [x] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.2.6` Build NetworkX DAG object from a captured trace
+- [x] `CT-1.2.6` Build NetworkX DAG object from a captured trace
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-1.2.7` Sanity-check DAG visually (simple `networkx.draw` or print) on 2–3 real pipeline runs
   Status: Not Started | Owner: | Notes:
