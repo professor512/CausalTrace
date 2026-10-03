@@ -6,3 +6,4 @@ pytest-cov==7.1.0
 pytest-asyncio==1.4.0
 ruff==0.16.1
 httpx==0.28.1
+matplotlib==3.11.2

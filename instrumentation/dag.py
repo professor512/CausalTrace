@@ -83,3 +83,48 @@ def downstream_of(dag: nx.DiGraph, node_id: str) -> List[str]:
     set the causal engine re-executes after an intervention (CT-2.1.3)."""
     reachable = nx.descendants(dag, node_id)
     return [n for n in node_ids_in_order(dag) if n in reachable]
+
+
+# ---------------------------------------------------------------------
+# CT-1.2.7 — visual sanity-check helpers
+# ---------------------------------------------------------------------
+def render_dag_text(dag: nx.DiGraph) -> str:
+    """Human-readable summary of a DAG: a one-line chain, then one line
+    per node (pipeline order) with short id, latency, and tool name."""
+    order = node_ids_in_order(dag)
+    roles = [dag.nodes[n]["agent_role"] for n in order]
+
+    lines = [f"run {dag.graph.get('run_id')}", " -> ".join(roles) if roles else "(empty)"]
+    for n in order:
+        a = dag.nodes[n]
+        tools = [t["tool_name"] for t in a.get("tool_calls") or []]
+        extra = f"  tools={tools}" if tools else ""
+        lines.append(
+            f"  [{a['sequence_index']}] {a['agent_role']:<12} "
+            f"id={n[:8]}  latency={a.get('latency_ms')}ms{extra}"
+        )
+    lines.append(f"  nodes={dag.number_of_nodes()} edges={dag.number_of_edges()}")
+    return "\n".join(lines)
+
+
+def draw_dag(dag: nx.DiGraph, path: str) -> str:
+    """Save a left-to-right PNG of the DAG to `path` (needs matplotlib,
+    imported lazily so it stays an optional dev-only dependency)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    order = node_ids_in_order(dag)
+    pos = {n: (i, 0) for i, n in enumerate(order)}
+    labels = {n: dag.nodes[n]["agent_role"] for n in order}
+
+    fig, ax = plt.subplots(figsize=(max(6, 2 * len(order)), 2.5))
+    nx.draw(
+        dag, pos, ax=ax, labels=labels, with_labels=True, node_size=2600,
+        node_color="#dbeafe", font_size=8, arrows=True,
+    )
+    ax.set_title(f"run {dag.graph.get('run_id', '')[:8]}")
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    return path
