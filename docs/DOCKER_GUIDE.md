@@ -238,6 +238,22 @@ docker exec -it causaltrace-postgres psql -U causaltrace -d causaltrace -c "DROP
 3. Constraint smoke test: pipe `api\db\verify_schema.sql` into `psql`. Expect **five** `ERROR:` lines (bad `agent_role`, duplicate `sequence_index`, dangling edge, self-loop, non-array `tool_calls`) and `nodes_left = 0 | edges_left = 0` at the end. The script ends in `ROLLBACK`, so nothing is left behind.
 4. Real-data check: insert real `Trace.to_dict()` output from golden-1 (4 nodes / 3 edges), golden-2 (5 / 4), and a schema-mismatch run (4 / 3) from Python; all accepted, then rolled back.
 
+## 9a. Verifying persistence survives a restart (CT-1.3.6)
+
+```powershell
+python scripts\demo_persist.py save          # prints a run_id
+python scripts\demo_persist.py load <run_id> # prints the DAG
+
+docker-compose down                          # removes containers, KEEPS the volume
+docker-compose up -d postgres                # wait for (healthy)
+python scripts\demo_persist.py load <run_id> # same output: data survived
+
+docker-compose down -v                       # deletes the volume
+docker-compose up -d postgres
+python scripts\demo_persist.py load <run_id> # fails: tables are gone
+# re-apply the schema (§8), load again -> "NOT FOUND: no run with run_id ..."
+```
+
 ---
 
 ## 10. Problems we've actually hit, and fixes
