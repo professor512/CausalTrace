@@ -147,21 +147,21 @@
   Status: Not Started | Owner: | Notes:
 - [x] `CT-1.2.6` Build NetworkX DAG object from a captured trace
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.2.7` Sanity-check DAG visually (simple `networkx.draw` or print) on 2–3 real pipeline runs
+- [x] `CT-1.2.7` Sanity-check DAG visually (simple `networkx.draw` or print) on 2–3 real pipeline runs
   Status: Not Started | Owner: | Notes:
 
 ### 1.3 Trace Storage
-- [ ] `CT-1.3.1` Design Postgres schema: `runs`, `nodes`, `edges` tables (+ indices on run_id)
+- [x] `CT-1.3.1` Design Postgres schema: `runs`, `nodes`, `edges` tables (+ indices on run_id)
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.3.2` Set up SQLAlchemy models matching the schema
+- [x] `CT-1.3.2` Set up SQLAlchemy models matching the schema
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.3.3` Write persistence layer: save a completed trace (DAG) to Postgres
+- [x] `CT-1.3.3` Write persistence layer: save a completed trace (DAG) to Postgres
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.3.4` Write retrieval layer: load a trace back into a NetworkX DAG from Postgres by run_id
+- [x] `CT-1.3.4` Write retrieval layer: load a trace back into a NetworkX DAG from Postgres by run_id
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.3.5` 🧪 Round-trip test: save a trace, reload it, confirm structure matches
+- [x] `CT-1.3.5` 🧪 Round-trip test: save a trace, reload it, confirm structure matches
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.3.6` Docker-compose Postgres service running locally, confirm persistence survives container restart (via volume)
+- [x] `CT-1.3.6` Docker-compose Postgres service running locally, confirm persistence survives container restart (via volume)
   Status: Not Started | Owner: | Notes:
 
 ### 1.4 Basic API Layer
