@@ -1,15 +1,15 @@
-"""
-CausalTrace API — stub entrypoint (CT-0.2.6)
-
-This is intentionally minimal. It exists only to prove the Docker plumbing
-works: the api container builds, starts, and can respond to a request.
-Real endpoints (POST /runs, GET /runs, etc.) get built in Phase 1 (CT-1.4.*).
-"""
+"""CausalTrace API (CT-1.4.*). Endpoints live in api/routes/."""
 from fastapi import FastAPI
 
-app = FastAPI(title="CausalTrace API", version="0.0.1")
+from api.routes.runs import router as runs_router
+
+app = FastAPI(title="CausalTrace API", version="0.1.0")
 
 
 @app.get("/health")
 def health():
+    """Liveness check (CT-1.4.1). Deliberately unauthenticated."""
     return {"status": "ok", "service": "causaltrace-api"}
+
+
+app.include_router(runs_router)
