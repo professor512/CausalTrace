@@ -165,17 +165,17 @@
   Status: Not Started | Owner: | Notes:
 
 ### 1.4 Basic API Layer
-- [ ] `CT-1.4.1` FastAPI app skeleton with health-check endpoint
+- [x] `CT-1.4.1` FastAPI app skeleton with health-check endpoint
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.4.2` `POST /runs` — trigger a pipeline run (with optional injected failure type) and store the trace
+- [x] `CT-1.4.2` `POST /runs` — trigger a pipeline run (with optional injected failure type) and store the trace
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.4.3` `GET /runs` — list all runs with status/timestamp/duration
+- [x] `CT-1.4.3` `GET /runs` — list all runs with status/timestamp/duration
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.4.4` `GET /runs/{id}` — return full trace/DAG for one run
+- [x] `CT-1.4.4` `GET /runs/{id}` — return full trace/DAG for one run
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.4.5` 🧪 API tests for the above 3 endpoints
+- [x] `CT-1.4.5` 🧪 API tests for the above 3 endpoints
   Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.4.6` Basic API auth (API key or token) even if minimal, so it's not an afterthought later
+- [x] `CT-1.4.6` Basic API auth (API key or token) even if minimal, so it's not an afterthought later
   Status: Not Started | Owner: | Notes:
 
 ### 1.5 Phase 1 Wrap-up

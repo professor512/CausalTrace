@@ -38,20 +38,21 @@ services:
 
   api:
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
     container_name: causaltrace-api
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-causaltrace}:${POSTGRES_PASSWORD:-causaltrace}@postgres:5432/${POSTGRES_DB:-causaltrace}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-causaltrace}:${POSTGRES_PASSWORD:-causaltrace}@postgres:5432/${POSTGRES_DB:-causaltrace}
+      API_KEYS: ${API_KEYS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:
-      # Mounts your local ./api folder into the container, so code edits
-      # on your machine show up instantly inside the container (paired
-      # with --reload in the Dockerfile CMD). No rebuild needed for
-      # ordinary code changes — only when requirements.txt changes.
-      - ./api:/app
+      # live-reload only the code the API imports
+      - ./api:/app/api
+      - ./agents:/app/agents
+      - ./instrumentation:/app/instrumentation
     depends_on:
       postgres:
         condition: service_healthy
