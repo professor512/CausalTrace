@@ -214,6 +214,11 @@ def run_pipeline(
         "tool_result": tool_out["result"] if tool_out else None,
         "tool_error": tool_out["error"] if tool_out else None,
     }
+    # CT-1.5.2 finding F1: the truncation hook must be part of the node's
+    # recorded input, otherwise a replay cannot tell the critic's view was
+    # truncated. Only added when set, so non-injected traces are unchanged.
+    if truncate_fields:
+        critic_input["truncate_fields"] = list(truncate_fields)
     if llm_client is not None:
         def _critic_llm_fn():
             return critic_agent_with_usage(
