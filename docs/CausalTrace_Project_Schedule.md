@@ -25,8 +25,8 @@
 
 | Phase | Description | Target Months | Status | % Complete |
 |---|---|---|---|---|
-| Phase 0 | Setup & Planning | Pre-M1 | Not Started | 0% |
-| Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Not Started | 0% |
+| Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
+| Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Not Started | 0% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | Not Started | 0% |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
@@ -46,65 +46,65 @@
 
 ### 0.1 Team & Process
 - [x] `CT-0.1.1` Assign roles (backend/causal-engine owner, ML/classifier owner, frontend owner, docs/paper owner) — rotate as needed but have a default owner per area
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.1.2` Set up project management board (Trello/Notion/Jira/GitHub Projects) mirroring this doc's phases
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.1.3` Set up weekly sync cadence + decide async communication channel (Slack/Discord)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.1.4` Set up shared drive/folder for papers, meeting notes, figures
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 0.2 Repository & Environment
 - [x] `CT-0.2.1` Create GitHub repo, add `.gitignore`, `LICENSE`, initial `README.md`
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.2` Define branch strategy (e.g. `main` protected, feature branches, PR review required)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.3` Set up repo folder skeleton: `agents/`, `instrumentation/`, `causal_engine/`, `classifier/`, `explain/`, `api/`, `dashboard/`, `tests/`, `docs/`, `data/`
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.4` Python environment setup (venv/poetry), pin base dependencies (`langchain`, `fastapi`, `networkx`, `sqlalchemy`, `psycopg2-binary`, `pytest`)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.5` Node/React environment setup for dashboard (create app, base deps: `react`, `d3`, `axios`)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.6` Docker + docker-compose skeleton (postgres service stubbed in, api service stubbed in)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.7` CI pipeline skeleton (GitHub Actions: lint + test on PR)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.8` Decide LLM provider(s) for explanation generation + counterfactual generation, get API keys, set up secrets management (`.env`, not committed)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.2.9` Budget/cost check for LLM API usage across the full project (rough estimate of call volume during dev + eval)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 0.3 Literature Review 📄
 - [x] `CT-0.3.1` Read & summarize: *Which Agent Causes Task Failures and When?* (ICML 2025)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.2` Read & summarize: *AgenTracer* (arXiv 2025)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.3` Read & summarize: *Automatic Failure Attribution and Critical Step Prediction via Causal Inference* (AAAI 2026)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.4` Read & summarize: *From Flat Logs to Causal Graphs* (arXiv Feb 2026)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.5` Read & summarize: *AgentTrace: Causal Graph Tracing for Root Cause Analysis* (ICLR 2026 workshop)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.6` 🔴 Deep read: *Causal Agent Replay* (arXiv 2026) — closest competitor, near-identical mechanism. Document exactly how our design will differ before finalizing architecture
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.7` Read & summarize: *Anomaly Detection and RCA in Cloud-Native Environments Using LLMs and Bayesian Networks* (IEEE Access 2025) — best IEEE journal anchor
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.8` Read & summarize: *LLM and AI agents for autonomous systems: survey* (IEEE Access 2025) — context/survey citation
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.9` 📄 Write consolidated literature review doc with a differentiation table (our approach vs. each prior-art item)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.3.10` Patent landscape check against 2025–2026 prior art before committing to any patent claim later
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 0.4 Scoping & Architecture Doc 📄
 - [x] `CT-0.4.1` Write finalized problem statement + scope doc (what's in v1, what's explicitly deferred)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.4.2` Draft system architecture doc covering all 5 layers (instrumentation, causal engine, failure classifier, explanation generator, dashboard)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.4.3` Define trace/DAG data model (nodes, edges, attributes) on paper before writing schema code
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-0.4.4` Decide toy pipeline design: which 5 agent roles, what task domain (e.g. a QA pipeline, a customer-support pipeline), what "correct" output looks like
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ---
 
@@ -112,79 +112,81 @@
 
 ### 1.1 Toy Multi-Agent Pipeline
 - [x] `CT-1.1.1` Implement `planner` agent (stub or small LLM call)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.2` Implement `retriever` agent (simple vector/keyword lookup over a small fixed corpus)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.3` Implement `tool-caller` agent (calls 1–2 fake/mock tools with structured args)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.4` Implement `critic` agent (checks intermediate output against a simple rubric)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.5` Implement `executor` agent (produces final output)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.6` Wire the 5 agents into a single sequential pipeline runnable end-to-end
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.7` 🧪 Write 3–5 "golden" test cases where the pipeline should produce a known-correct output
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.8` Build deliberate failure injection: hallucinated tool argument scenario
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.9` Build deliberate failure injection: schema mismatch scenario
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.10` Build deliberate failure injection: stale retrieval scenario
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.1.11` Build deliberate failure injection: context truncation scenario
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 1.2 Instrumentation Layer
 - [x] `CT-1.2.1` Design instrumentation interface (decorator or context manager) that wraps any agent call
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.2.2` Capture per-call: input, output, tool calls, token usage, timestamp, latency
-  Status: Not Started | Owner: | Notes: depends on CT-1.6.* landing first so extraction hooks are built against real LLM paths, not stubs
+  Status: Done | Owner: | Notes: depends on CT-1.6.* landing first so extraction hooks are built against real LLM paths, not stubs
 - [x] `CT-1.2.3` Assign stable node IDs and parent/child links to build the DAG structure in memory
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.2.4` Integrate instrumentation into all 5 toy pipeline agents
-  Status: Not Started | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
+  Status: Done | Owner: | Notes: depends on CT-1.6.* — becomes a mechanical @instrument(...) pass once agents are LLM-proven
 - [x] `CT-1.2.5` 🧪 Unit tests: instrumentation captures correct data for a known run
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.2.6` Build NetworkX DAG object from a captured trace
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.2.7` Sanity-check DAG visually (simple `networkx.draw` or print) on 2–3 real pipeline runs
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 1.3 Trace Storage
 - [x] `CT-1.3.1` Design Postgres schema: `runs`, `nodes`, `edges` tables (+ indices on run_id)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.3.2` Set up SQLAlchemy models matching the schema
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.3.3` Write persistence layer: save a completed trace (DAG) to Postgres
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.3.4` Write retrieval layer: load a trace back into a NetworkX DAG from Postgres by run_id
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.3.5` 🧪 Round-trip test: save a trace, reload it, confirm structure matches
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.3.6` Docker-compose Postgres service running locally, confirm persistence survives container restart (via volume)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 1.4 Basic API Layer
 - [x] `CT-1.4.1` FastAPI app skeleton with health-check endpoint
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.4.2` `POST /runs` — trigger a pipeline run (with optional injected failure type) and store the trace
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.4.3` `GET /runs` — list all runs with status/timestamp/duration
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.4.4` `GET /runs/{id}` — return full trace/DAG for one run
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.4.5` 🧪 API tests for the above 3 endpoints
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.4.6` Basic API auth (API key or token) even if minimal, so it's not an afterthought later
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 
 ### 1.5 Phase 1 Wrap-up
-- [ ] `CT-1.5.1` 📄 Write short internal doc: "how to run the toy pipeline + inspect a trace" (onboarding doc for teammates)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.5.2` Team review: confirm trace schema is sufficient for Phase 2's replay needs before moving on
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-1.5.3` Milestone demo: run pipeline, inject a failure, show the stored trace/DAG (no replay yet)
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-1.5.1` 📄 Write short internal doc: "how to run the toy pipeline + inspect a trace" (onboarding doc for teammates)
+  Status: Done | Owner: | Notes: docs/CausalTrace_Onboarding_Run_Pipeline_and_Inspect_Trace.md
+- [x] `CT-1.5.2` Team review: confirm trace schema is sufficient for Phase 2's replay needs before moving on
+  Status: Done | Owner: | Notes: docs/CausalTrace_Phase1_Schema_Review.md — F1/F2 fixed, F4 DDL validated (api/db/proposed_phase2.sql)
+- [x] `CT-1.5.3` Milestone demo: run pipeline, inject a failure, show the stored trace/DAG (no replay yet)
+  Status: Done | Owner: | Notes: scripts/milestone_demo.py + docs/CausalTrace_Phase1_Milestone_Demo.md
+- [x] `CT-1.5.4` (added) Fix issues found by the schema review: record critic `truncate_fields` in node input (F1); importable correctness checks + seed-case registry in `causal_engine/` (F2); replay-sufficiency test
+  Status: Done | Owner: | Notes: 259 tests passing on live Postgres; open items F5/F7/F8 carried into Phase 2/3
 
 ### 1.6 LLM Wiring (post-hoc addition — not in original Phase 1 scope)
 Added after CT-1.2.1 shipped. Deliberately sequenced *before* CT-1.2.2/1.2.4
@@ -202,17 +204,27 @@ decoration across every agent/branch stays CT-1.2.4's job, not this
 section's.
 
 - [x] `CT-1.6.1` Wire planner's existing LLM path into the pipeline orchestrator + instrumentation (token_usage/model_used capture)
-  Status: In Progress | Owner: | Notes: agent-level llm_based_plan_with_usage done & tested; pipeline.py's run_pipeline() still calls plain planner_agent(), Step has no token_usage/model_used fields — not yet wired into the real pipeline
+  Status: Done | Owner: | Notes: planner LLM path wired into run_pipeline + instrumentation; verified by tests/test_pipeline.py and test_pipeline_instrumentation.py
 - [x] `CT-1.6.2` Add llm_based_retrieve to retriever.py, schema-constrained to the 3 fixed policy_ids; thread llm_client through pipeline.py's retriever stage
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.6.3` Add optional LLM-phrased `reasoning` to critic.py (decision/return_window_days/days_since_order stay 100% rule-based); thread llm_client through pipeline.py's critic stage
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.6.4` Add optional LLM response generation to executor.py for order_status/policy_question only — return_eligibility branch stays templated (exact_match dependency); thread llm_client through pipeline.py's executor stage
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.6.5` 🧪 Full regression: confirm all 9 golden/injected test_pipeline.py cases still pass with LLM wiring enabled (both llm_client=None and llm_client=<fake/real client> paths)
-  Status: Not Started | Owner: | Notes:
+  Status: Done | Owner: | Notes:
 - [x] `CT-1.6.6` Decision: tool_caller — confirmed no LLM role (args already structured from planner's output, no NL parsing step exists), explicitly marked Skipped with rationale
-  Status: Not Started | Owner: | Notes:
+  Status: Skipped | Owner: | Notes: tool_caller has no LLM role (args already structured from planner output)
+
+### 1.7 Carried forward from the Phase 1 schema review (see docs/CausalTrace_Phase1_Schema_Review.md)
+- [ ] `CT-1.7.1` (F8) Extract `build_critic_input` / `build_executor_input` from `run_pipeline` as pure functions — do this **before** CT-2.1.1/2.1.3
+  Status: Not Started | Owner: | Notes: prevents original run and replay drifting apart
+- [ ] `CT-1.7.2` (F4/F6) Apply Phase 2 migration (`test_cases` incl. `query`/`pipeline_kwargs`, `replay_results`) and update Data Model §3
+  Status: Not Started | Owner: | Notes: DDL already validated in api/db/proposed_phase2.sql
+- [ ] `CT-1.7.3` (F7) Optional `test_case_name` on `POST /runs` so `is_correct`/`test_case_id` get set
+  Status: Not Started | Owner: | Notes: needed by CT-2.4.3
+- [ ] `CT-1.7.4` (F5) Decide + implement schema auto-init
+  Status: Not Started | Owner: | Notes: must land before CT-3.6.2
 
 ---
 

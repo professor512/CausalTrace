@@ -102,6 +102,10 @@ def critic_agent(
     category = input_data.get("category")
     tool_result = input_data.get("tool_result")
     tool_error = input_data.get("tool_error")
+    # CT-1.5.2 F1: fall back to the recorded input so a replay of this node
+    # (which only has input_data) reproduces the same truncation.
+    if truncate_fields is None:
+        truncate_fields = input_data.get("truncate_fields")
     if truncate_fields and tool_result:
         tool_result = {k: v for k, v in tool_result.items() if k not in truncate_fields}
     result = evaluate(query_type, order_id, policy_id, category, tool_result, tool_error)
@@ -183,6 +187,10 @@ def critic_agent_with_usage(
     category = input_data.get("category")
     tool_result = input_data.get("tool_result")
     tool_error = input_data.get("tool_error")
+    # CT-1.5.2 F1: fall back to the recorded input so a replay of this node
+    # (which only has input_data) reproduces the same truncation.
+    if truncate_fields is None:
+        truncate_fields = input_data.get("truncate_fields")
     if truncate_fields and tool_result:
         tool_result = {k: v for k, v in tool_result.items() if k not in truncate_fields}
     result = evaluate(query_type, order_id, policy_id, category, tool_result, tool_error)
