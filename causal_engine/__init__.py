@@ -1,0 +1,1 @@
+"""CausalTrace causal engine: correctness checks, seed cases, (Phase 2) replay."""
