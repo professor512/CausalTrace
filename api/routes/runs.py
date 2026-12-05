@@ -6,11 +6,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from api.auth import require_api_key
-from api.db.models import Run
+from api.db.models import Run, TestCase
 from api.db.persistence import RunNotFoundError, load_trace_dict, save_trace
 from api.deps import get_session
 from api.schemas import FailureTypeFilter, RunCreate, RunDetail, RunList, RunStatus, RunSummary
 from api.services import LLMUnavailableError, execute_run
+from causal_engine.correctness import check_correctness
 
 router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_api_key)])
 
@@ -22,30 +23,59 @@ def _detail(session: Session, run_id: str) -> RunDetail:
     return RunDetail(**data, final_output=run.final_output, nodes=trace["nodes"], edges=trace["edges"])
 
 
+def _resolve_test_case(session: Session, body: RunCreate) -> Optional[TestCase]:
+    """CT-1.7.3: look up the case; the case is authoritative for query + injection."""
+    if body.test_case_name is None:
+        return None
+    case = session.scalar(select(TestCase).where(TestCase.name == body.test_case_name))
+    if case is None:
+        raise HTTPException(422, f"unknown test_case_name: {body.test_case_name!r}")
+    if body.query is not None and body.query != case.query:
+        raise HTTPException(422, "query does not match the test case's query; omit it to use the case's")
+    if body.injected_failure_type is not None and body.injected_failure_type != case.failure_type:
+        raise HTTPException(422, "injected_failure_type does not match the test case; omit it to use the case's")
+    return case
+
+
 @router.post("", response_model=RunDetail, status_code=201)
 def create_run(
     body: RunCreate,
     session: Session = Depends(get_session),
     client_name: str = Depends(require_api_key),
 ):
-    """CT-1.4.2: run the pipeline (optionally with an injected failure) and store the trace."""
+    """CT-1.4.2 / CT-1.7.3: run the pipeline (optionally from a stored test
+    case, which also sets test_case_id and is_correct) and store the trace."""
+    case = _resolve_test_case(session, body)
+    if case is not None:
+        query, failure_type, pipeline_kwargs = case.query, case.failure_type, case.pipeline_kwargs
+    else:
+        query, failure_type, pipeline_kwargs = body.query, body.injected_failure_type, None
+
     try:
-        trace, run, error = execute_run(body.query, body.injected_failure_type, body.use_llm)
+        trace, run, error = execute_run(query, failure_type, body.use_llm, pipeline_kwargs)
     except LLMUnavailableError as exc:
         raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+
+    test_case_id = case.test_case_id if case is not None else None
 
     if error is not None:
         run_id = save_trace(
             session, trace, status="failed",
             final_output={"error": f"{type(error).__name__}: {error}"},
-            injected_failure_type=body.injected_failure_type, created_by=client_name,
+            injected_failure_type=failure_type, test_case_id=test_case_id, created_by=client_name,
         )
         session.commit()
         raise HTTPException(500, detail={"message": "pipeline execution failed", "run_id": run_id})
 
+    is_correct = (
+        check_correctness(run.final_output, case.correctness_check_type, case.correctness_check_spec)
+        if case is not None
+        else None
+    )
     run_id = save_trace(
         session, trace, status="completed", final_output=run.final_output,
-        injected_failure_type=body.injected_failure_type, created_by=client_name,
+        is_correct=is_correct, injected_failure_type=failure_type,
+        test_case_id=test_case_id, created_by=client_name,
     )
     session.commit()
     return _detail(session, run_id)

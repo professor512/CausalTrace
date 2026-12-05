@@ -34,10 +34,20 @@ def get_llm_client():
     return client
 
 
-def execute_run(query: str, injected_failure_type: str | None = None, use_llm: bool = False):
+def execute_run(
+    query: str,
+    injected_failure_type: str | None = None,
+    use_llm: bool = False,
+    pipeline_kwargs: dict | None = None,
+):
     """Returns (trace, pipeline_run | None, exception | None). Never raises
-    pipeline errors, so the caller can persist a partial trace as `failed`."""
-    kwargs = copy.deepcopy(INJECTION_KWARGS.get(injected_failure_type or "", {}))
+    pipeline errors, so the caller can persist a partial trace as `failed`.
+    `pipeline_kwargs` (CT-1.7.3: from a stored test case) wins over the
+    injected_failure_type lookup."""
+    if pipeline_kwargs is not None:
+        kwargs = copy.deepcopy(pipeline_kwargs)
+    else:
+        kwargs = copy.deepcopy(INJECTION_KWARGS.get(injected_failure_type or "", {}))
     llm_client = get_llm_client() if use_llm else None
     trace = Trace()
     try:

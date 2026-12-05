@@ -148,3 +148,70 @@ def test_list_runs_filters_and_pagination(client):
     assert all(i["injected_failure_type"] == "context_truncation" for i in body["items"])
     assert client.get("/runs?status=completed&limit=1", headers=H).json()["items"].__len__() == 1
     assert client.get("/runs?limit=1&offset=0", headers=H).json()["limit"] == 1
+
+from api.db.seed import seed_test_cases
+
+
+@pytest.fixture
+def seeded(db_session):
+    return seed_test_cases(db_session)
+
+
+# ---- CT-1.7.3 test_case_name ----
+def test_post_requires_query_or_test_case(client_nodb):
+    assert client_nodb.post("/runs", json={"use_llm": False}, headers=H).status_code == 422
+
+
+def test_post_run_without_test_case_leaves_is_correct_null(client):
+    body = client.post("/runs", json={"query": GOLDEN_2}, headers=H).json()
+    assert body["is_correct"] is None and body["test_case_id"] is None
+
+
+def test_post_run_with_golden_test_case_sets_is_correct(client, seeded):
+    r = client.post("/runs", json={"test_case_name": "golden-2"}, headers=H)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["is_correct"] is True
+    assert body["test_case_id"] == seeded["golden-2"]
+    assert body["injected_failure_type"] is None
+    assert body["final_output"]["response_text"] == "Yes, eligible for return"
+
+
+def test_post_run_with_injected_test_case_is_incorrect(client, seeded):
+    r = client.post("/runs", json={"test_case_name": "injected-stale-retrieval-1"}, headers=H)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["is_correct"] is False
+    assert body["injected_failure_type"] == "stale_retrieval"
+    assert body["test_case_id"] == seeded["injected-stale-retrieval-1"]
+    assert body["final_output"]["response_text"] == "Yes, eligible for return"
+
+
+def test_test_case_run_round_trips_through_get(client, seeded):
+    created = client.post("/runs", json={"test_case_name": "golden-3"}, headers=H).json()
+    got = client.get(f"/runs/{created['run_id']}", headers=H).json()
+    assert got["is_correct"] is True and got["test_case_id"] == seeded["golden-3"]
+
+
+def test_matching_query_is_accepted_with_test_case(client, seeded):
+    r = client.post("/runs", json={"test_case_name": "golden-2", "query": GOLDEN_2}, headers=H)
+    assert r.status_code == 201
+
+
+def test_unknown_test_case_is_422(client, seeded):
+    r = client.post("/runs", json={"test_case_name": "nope"}, headers=H)
+    assert r.status_code == 422
+
+
+def test_query_mismatch_with_test_case_is_422(client, seeded):
+    r = client.post("/runs", json={"test_case_name": "golden-2", "query": "something else"}, headers=H)
+    assert r.status_code == 422
+
+
+def test_failure_type_mismatch_with_test_case_is_422(client, seeded):
+    r = client.post(
+        "/runs",
+        json={"test_case_name": "golden-2", "injected_failure_type": "stale_retrieval"},
+        headers=H,
+    )
+    assert r.status_code == 422

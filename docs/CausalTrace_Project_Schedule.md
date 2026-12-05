@@ -217,13 +217,13 @@ section's.
   Status: Skipped | Owner: | Notes: tool_caller has no LLM role (args already structured from planner output)
 
 ### 1.7 Carried forward from the Phase 1 schema review (see docs/CausalTrace_Phase1_Schema_Review.md)
-- [ ] `CT-1.7.1` (F8) Extract `build_critic_input` / `build_executor_input` from `run_pipeline` as pure functions — do this **before** CT-2.1.1/2.1.3
+- [x] `CT-1.7.1` (F8) Extract `build_critic_input` / `build_executor_input` from `run_pipeline` as pure functions — do this **before** CT-2.1.1/2.1.3
   Status: Not Started | Owner: | Notes: prevents original run and replay drifting apart
-- [ ] `CT-1.7.2` (F4/F6) Apply Phase 2 migration (`test_cases` incl. `query`/`pipeline_kwargs`, `replay_results`) and update Data Model §3
+- [x] `CT-1.7.2` (F4/F6) Apply Phase 2 migration (`test_cases` incl. `query`/`pipeline_kwargs`, `replay_results`) and update Data Model §3
   Status: Not Started | Owner: | Notes: DDL already validated in api/db/proposed_phase2.sql
-- [ ] `CT-1.7.3` (F7) Optional `test_case_name` on `POST /runs` so `is_correct`/`test_case_id` get set
+- [x] `CT-1.7.3` (F7) Optional `test_case_name` on `POST /runs` so `is_correct`/`test_case_id` get set
   Status: Not Started | Owner: | Notes: needed by CT-2.4.3
-- [ ] `CT-1.7.4` (F5) Decide + implement schema auto-init
+- [x] `CT-1.7.4` (F5) Decide + implement schema auto-init
   Status: Not Started | Owner: | Notes: must land before CT-3.6.2
 
 ---

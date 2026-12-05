@@ -44,7 +44,7 @@ from executor import EXECUTOR_OUTPUT_SCHEMA, executor_agent, executor_agent_with
 from planner import PLANNER_OUTPUT_SCHEMA, llm_based_plan_with_usage, planner_agent
 from retriever import RETRIEVER_OUTPUT_SCHEMA, llm_based_retrieve_with_usage, retriever_agent
 from tool_caller import TOOL_CALLER_OUTPUT_SCHEMA, tool_caller_agent
-
+from stage_inputs import build_critic_input, build_executor_input
 from instrumentation.instrument import Trace, get_active_trace, instrumented_call
 
 
@@ -207,13 +207,8 @@ def run_pipeline(
     idx += 1
 
     # 4. critic — always runs.
-    critic_input = {
-        **planner_out,
-        "policy_id": retriever_out["policy_id"] if retriever_out else None,
-        "category": retriever_out["category"] if retriever_out else None,
-        "tool_result": tool_out["result"] if tool_out else None,
-        "tool_error": tool_out["error"] if tool_out else None,
-    }
+    critic_input = build_critic_input(planner_out, retriever_out, tool_out, truncate_fields)
+
     # CT-1.5.2 finding F1: the truncation hook must be part of the node's
     # recorded input, otherwise a replay cannot tell the critic's view was
     # truncated. Only added when set, so non-injected traces are unchanged.
@@ -245,15 +240,8 @@ def run_pipeline(
     idx += 1
 
     # 5. executor
-    executor_input = {
-        **planner_out,
-        "decision": critic_out["decision"],
-        "reasoning": critic_out["reasoning"],
-        "tool_result": tool_out["result"] if tool_out else None,
-        "tool_error": tool_out["error"] if tool_out else None,
-        "policy_text": retriever_out["policy_text"] if retriever_out else None,
-        "category": retriever_out["category"] if retriever_out else None,
-    }
+    executor_input = build_executor_input(planner_out, retriever_out, tool_out, critic_out)
+    
     if llm_client is not None:
         def _executor_llm_fn():
             return executor_agent_with_usage(executor_input, llm_client=llm_client)
