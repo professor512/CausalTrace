@@ -1,11 +1,12 @@
 """
-SQLAlchemy models — CausalTrace (CT-1.3.2)
+SQLAlchemy models — CausalTrace (CT-1.3.2, extended in CT-1.7.2)
 
-These mirror `api/db/schema.sql` (CT-1.3.1), which is the SOURCE OF TRUTH for
-the database. The models exist so Python code can read/write rows; they are
-not used to create the production schema (no `create_all`). A test
-(`tests/test_db_models.py`) compares these columns against the live database
-so the two cannot silently drift apart.
+These mirror `api/db/schema.sql` (CT-1.3.1) and `api/db/schema_phase2.sql`
+(CT-1.7.2), which are the SOURCE OF TRUTH for the database. The models exist
+so Python code can read/write rows; they are not used to create the
+production schema (no `create_all`). A test (`tests/test_db_models.py`)
+compares these columns against the live database so the two cannot silently
+drift apart.
 
 Design notes:
     * UUIDs are exposed as plain `str` (`as_uuid=False`) because the
@@ -28,6 +29,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -50,6 +52,8 @@ FAILURE_TYPES = (
 )
 AGENT_ROLES = ("planner", "retriever", "tool_caller", "critic", "executor")
 EDGE_TYPES = ("sequential", "branch", "parallel")
+TEST_CASE_CATEGORIES = ("golden", "injected_failure")
+CORRECTNESS_CHECK_TYPES = ("exact_match", "schema_valid", "contains_keyword", "custom_fn")
 
 
 def _in(column: str, values) -> str:
@@ -68,7 +72,10 @@ class Run(Base):
     run_id: Mapped[str] = mapped_column(
         UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
     )
-    test_case_id: Mapped[Optional[str]] = mapped_column(UUID(as_uuid=False))
+    test_case_id: Mapped[Optional[str]] = mapped_column(
+        UUID(as_uuid=False),
+        ForeignKey("test_cases.test_case_id", name="runs_test_case_fk"),
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     is_correct: Mapped[Optional[bool]] = mapped_column(Boolean)
     final_output: Mapped[Optional[dict]] = mapped_column(JSONB(none_as_null=True))
@@ -169,4 +176,80 @@ class Edge(Base):
         UniqueConstraint("run_id", "source_node_id", "target_node_id"),
         Index("idx_edges_run_id", "run_id"),
         Index("idx_edges_target", "target_node_id"),
+    )
+
+
+class TestCase(Base):
+    """Definition of 'correct' + how to re-run a scenario (data model §3; CT-1.7.2)."""
+
+    __test__ = False  # not a pytest test class
+    __tablename__ = "test_cases"
+
+    test_case_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    failure_type: Mapped[Optional[str]] = mapped_column(Text)
+    query: Mapped[str] = mapped_column(Text, nullable=False)  # F6
+    pipeline_kwargs: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")  # F6
+    )
+    correctness_check_type: Mapped[str] = mapped_column(Text, nullable=False)
+    correctness_check_spec: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    expected_output: Mapped[Optional[dict]] = mapped_column(JSONB(none_as_null=True))
+    ground_truth_blamed_node_role: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("name"),
+        CheckConstraint(_in("category", TEST_CASE_CATEGORIES), name="test_cases_category_check"),
+        CheckConstraint(
+            f"failure_type IS NULL OR {_in('failure_type', FAILURE_TYPES)}",
+            name="test_cases_failure_type_check",
+        ),
+        CheckConstraint(
+            _in("correctness_check_type", CORRECTNESS_CHECK_TYPES),
+            name="test_cases_correctness_check_type_check",
+        ),
+        CheckConstraint(
+            f"ground_truth_blamed_node_role IS NULL OR {_in('ground_truth_blamed_node_role', AGENT_ROLES)}",
+            name="test_cases_blamed_role_check",
+        ),
+        CheckConstraint(
+            "(category = 'golden') = (failure_type IS NULL)", name="test_cases_category_failure_check"
+        ),
+    )
+
+
+class ReplayResult(Base):
+    """One single-node intervention outcome (data model §8; written in Phase 2)."""
+
+    __tablename__ = "replay_results"
+
+    replay_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    run_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("runs.run_id", ondelete="CASCADE"), nullable=False
+    )
+    node_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    replay_batch_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    corrected_output: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    outcome_after_intervention: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    blame_score: Mapped[float] = mapped_column(Float, nullable=False)
+    replayed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    model_used: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "node_id"], ["nodes.run_id", "nodes.node_id"], ondelete="CASCADE"
+        ),
+        UniqueConstraint("replay_batch_id", "node_id"),
+        Index("idx_replay_run_batch", "run_id", "replay_batch_id"),
+        Index("idx_replay_node", "node_id"),
     )
