@@ -181,3 +181,21 @@ $rep.verdict; $rep.primary_root_cause; $rep.nodes | Select-Object agent_role, bl
 Every replay goes through the CT-2.2 sandbox. A test replays stored refund
 runs (golden-5 and the schema-mismatch case) and asserts that zero live tool
 calls happen.
+
+---
+
+## 6. Explanations (CT-3.2.5)
+
+A stored replay batch can be explained in plain language; full design in
+`CausalTrace_Explanation_Generator.md`.
+
+| Endpoint | |
+|---|---|
+| `POST /runs/{run_id}/explain` | body (optional) `{"replay_batch_id": null, "generator": "llm"}`: explain the run's newest replay batch (or the given one) → 201. 409 if never replayed, 503 for `llm` without `GEMINI_API_KEY` |
+| `GET /runs/{run_id}/explanations` | stored explanations, newest first (`limit`, `offset`) |
+| `GET /runs/{run_id}/explanations/{explanation_id}` | one explanation |
+
+```bash
+python scripts/explain_run.py <run_id> --generator template   # CLI equivalent
+```
+

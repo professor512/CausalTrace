@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 26% (3.1 done: 7/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 41% (3.1 done, 3.2: 4/5 + 3.2.4 in progress: 11/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -301,16 +301,16 @@ section's.
   Status: Done | Owner: | Notes: replay_service tags blamed nodes (best-effort) → new classification_results table (schema_phase3.sql; type, confidence, probabilities, features snapshot, model version; FK to replay batch); API/CLI fields + classify flag; Docker keeps the dataset
 
 ### 3.2 Explanation Generator
-- [ ] `CT-3.2.1` Design prompt template that takes ONLY causal-test outputs (blame scores, before/after outcome, failure type) as input — no raw logs
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.2.2` Implement explanation generator call (small LLM) producing plain-language root-cause explanation
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.2.3` 🔴 Build guardrails against hallucinated claims: explanation must reference only fields present in the causal test result
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.2.1` Design prompt template that takes ONLY causal-test outputs (blame scores, before/after outcome, failure type) as input — no raw logs
+  Status: Done | Owner: | Notes: explain/facts.py whitelist → fact sheet of cited ids (verdict, before/after outcomes, per-agent blame/fixes, failure types, joint test); query, agent I/O, corrected outputs, ids and case name excluded (tested); explain/prompt.py explain-v1
+- [x] `CT-3.2.2` Implement explanation generator call (small LLM) producing plain-language root-cause explanation
+  Status: Done | Owner: | Notes: explain/generator.py LLMExplainer (EXPLANATION_MODEL gemini-3.6-flash, JSON sentences each citing fact ids, retries with violations, 429 handling) + deterministic template generator (offline / fallback)
+- [x] `CT-3.2.3` 🔴 Build guardrails against hallucinated claims: explanation must reference only fields present in the causal test result
+  Status: Done | Owner: | Notes: explain/guardrails.py — 9 code-enforced checks (citations exist; numbers/agents/failure types match cited facts; causal claims only for blamed agents; no trace-content vocabulary; quotes; coverage); red-team test table; never returns an unguarded LLM explanation (template fallback)
 - [ ] `CT-3.2.4` 🧪 Human eval pass: read 10–15 generated explanations, flag any unsupported claims
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.2.5` `POST /runs/{id}/explain` API endpoint
-  Status: Not Started | Owner: | Notes:
+  Status: In Progress | Owner: | Notes: kit done — scripts/explanation_eval.py (15 runs, every verdict + agent; review sheet + CSV + --summarize); template baseline committed. REMAINING: run with GEMINI_API_KEY, human review of the LLM sheet, record rate in Explanation_Generator.md §5
+- [x] `CT-3.2.5` `POST /runs/{id}/explain` API endpoint
+  Status: Done | Owner: | Notes: + GET /runs/{id}/explanations[/{id}]; explanations table (schema_phase3.sql, FK to replay batch); api/explain_service.py; scripts/explain_run.py (incl. offline --case); 404/409/422/503 handling
 
 ### 3.3 Dashboard Scaffold
 - [ ] `CT-3.3.1` React app setup, routing (`/`, `/runs/:id`)
@@ -514,7 +514,7 @@ section's.
 | Risk | Likelihood | Impact | Mitigation | Status |
 |---|---|---|---|---|
 | Counterfactual replay accidentally triggers real side effects (emails, payments, etc.) | Medium | High | Sandboxed/mocked execution mode (`CT-2.2.*`) built before any real-tool integration | Not Started |
-| Explanation generator hallucinates claims not established by the causal test | Medium | High | Strict prompt constraints + guardrails (`CT-3.2.3`) + human eval pass (`CT-3.2.4`) | Not Started |
+| Explanation generator hallucinates claims not established by the causal test | Medium | High | Strict prompt constraints + guardrails (`CT-3.2.3`) + human eval pass (`CT-3.2.4`) | In Progress (fact-sheet input + 9 code-enforced guardrails + template fallback built; human eval pending) |
 | No suitable public benchmark available / self-built dataset takes longer than planned | Medium | Medium | Start dataset work early (`CT-4.2.*` overlaps Phase 3, don't wait for Month 7) | Not Started |
 | Prior art (*Causal Agent Replay*) too close to differentiate cleanly | Low–Medium | High | Deep read + written differentiation early (`CT-0.3.6`), revisit before paper writing | Not Started |
 | Blame scoring formula doesn't generalize past the 4 seed failure scenarios | Medium | Medium | Validate on expanded dataset in Phase 4, not just original 4 scenarios | Not Started |

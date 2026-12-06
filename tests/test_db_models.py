@@ -2,14 +2,14 @@
 (and, since CT-1.7.2, api/db/schema_phase2.sql; since CT-3.1.7, schema_phase3.sql)."""
 from sqlalchemy import inspect
 
-from api.db.models import Base, ClassificationResult, Edge, ReplayBatch, ReplayResult
+from api.db.models import Base, ClassificationResult, Edge, Explanation, ReplayBatch, ReplayResult
 
 
 def test_models_define_the_phase1_to_phase3_tables():
     # no database needed
     assert set(Base.metadata.tables) == {
         "runs", "nodes", "edges", "test_cases", "replay_results", "replay_batches",
-        "classification_results",
+        "classification_results", "explanations",
     }
 
 
@@ -42,6 +42,12 @@ def test_classification_result_fks():
     composite = {fk.referred_table.name for fk in fks if len(fk.columns) == 2}
     assert composite == {"nodes", "replay_batches"}
     assert {fk.referred_table.name for fk in fks} == {"runs", "nodes", "replay_batches"}
+
+
+def test_explanation_is_linked_to_a_replay_batch_not_to_nodes():
+    # no database needed (CT-3.2.5, Data Model §10 design note)
+    referred = {fk.referred_table.name for fk in Explanation.__table__.foreign_key_constraints}
+    assert referred == {"runs", "replay_batches"}
 
 
 def test_models_match_live_schema_columns(engine):

@@ -136,3 +136,51 @@ class ReplayBatchList(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+# ---------------------------------------------------------------------
+# CT-3.2.5 — explanations
+# ---------------------------------------------------------------------
+GeneratorName = Literal["llm", "template"]
+
+
+class ExplainCreate(BaseModel):
+    """Body of POST /runs/{run_id}/explain. Every field is optional."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # default: the run's newest replay batch
+    replay_batch_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
+    # llm = explanation-tier Gemini model, guarded (needs GEMINI_API_KEY);
+    # template = deterministic sentences from the same facts (offline)
+    generator: GeneratorName = "llm"
+
+
+class ExplanationClaim(BaseModel):
+    text: str
+    fields: list[str]  # fact ids this sentence relies on
+
+
+class ExplanationOut(BaseModel):
+    explanation_id: str
+    run_id: str
+    replay_batch_id: str
+    text: str
+    claims: list[ExplanationClaim]
+    referenced_fields: list[str]
+    facts: dict  # the fact sheet the generator was given (its only input)
+    generator: GeneratorName
+    model_used: Optional[str] = None
+    prompt_version: str
+    guardrail: dict  # passed, attempts, violations (of rejected attempts), fallback_reason
+    token_usage: Optional[dict] = None
+    flagged_unsupported: bool
+    created_by: str
+    generated_at: datetime
+
+
+class ExplanationList(BaseModel):
+    items: list[ExplanationOut]
+    total: int
+    limit: int
+    offset: int
