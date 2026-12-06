@@ -1,13 +1,29 @@
 """
-Tool-caller agent — CausalTrace toy pipeline (CT-1.1.3, instrumented per CT-1.2.4)
+Tool-caller agent — CausalTrace toy pipeline (CT-1.1.3, instrumented per CT-1.2.4,
+side-effect-guarded per CT-2.2.2)
+
+The two tools below are the pipeline's *live* (production) tools. Both are
+registered in agents/tool_safety.py's TOOL_REGISTRY (CT-2.2.1) and wrapped
+with `@live_tool`, so they refuse to run while a replay sandbox is open.
+
+`issue_refund` is the one with a real-world side effect. In the toy pipeline
+that effect is made observable: every live refund is appended to
+`_REFUND_LEDGER`, a stand-in for "money left the company". The CT-2.2.3
+tests assert this ledger never grows during a replay.
+
+The agent's own decision logic (`call_tool`: which tool, which args) is
+separated from the tool backend (`tools=`), so the causal engine can replay
+the exact same decision logic against the mock-only backend in
+causal_engine/sandbox.py.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Union
+from typing import Callable, List, Mapping, Optional, Union
 
 from instrumentation.instrument import instrument
+from tool_safety import live_tool
 
 AGENT_ROLE = "tool_caller"
 
@@ -67,10 +83,20 @@ class ToolArgSchemaError(Exception):
     """Raised when a mock tool is called with structurally invalid args."""
 
 
-def get_order_status(order_id: str) -> dict:
+# --------------------------------------------------------------------------
+# Pure helpers shared by the live tools and the replay sandbox's simulators.
+# They read fixtures and validate/shape responses; none of them acts.
+# Sharing them is what keeps a sandboxed call byte-identical to the live
+# call's response (replay faithfulness), while the *action* stays live-only.
+# --------------------------------------------------------------------------
+def lookup_order(order_id) -> dict:
     order = _ORDER_TABLE.get(str(order_id))
     if order is None:
         raise OrderNotFoundError(f"No such order_id: {order_id!r}")
+    return order
+
+
+def order_status_response(order: dict) -> dict:
     return {
         "order_id": order["order_id"],
         "item": order["item"],
@@ -79,22 +105,64 @@ def get_order_status(order_id: str) -> dict:
     }
 
 
-def issue_refund(order_id: str, amount: Union[int, float]) -> dict:
-    order = _ORDER_TABLE.get(str(order_id))
-    if order is None:
-        raise OrderNotFoundError(f"No such order_id: {order_id!r}")
-
+def validate_refund_args(order_id, amount) -> dict:
+    """Raise exactly what the live refund API would reject; return the order."""
+    order = lookup_order(order_id)
     if isinstance(amount, bool) or not isinstance(amount, (int, float)):
         raise ToolArgSchemaError(
             f"issue_refund expected numeric amount, got {type(amount).__name__}: {amount!r}"
         )
+    return order
 
+
+def refund_response(order: dict, amount: Union[int, float]) -> dict:
     return {
         "order_id": order["order_id"],
         "refund_amount": float(amount),
         "confirmation_id": f"MOCK-REFUND-{order['order_id']}",
         "status": "confirmed",
     }
+
+
+# --------------------------------------------------------------------------
+# The toy pipeline's "outside world". A live refund appends here; nothing
+# else does. Stands in for the payment provider's books.
+# --------------------------------------------------------------------------
+_REFUND_LEDGER: list[dict] = []
+
+
+def refunds_issued() -> list[dict]:
+    """Copy of every refund the *live* tool has performed in this process."""
+    return [dict(r) for r in _REFUND_LEDGER]
+
+
+def reset_refund_ledger() -> None:
+    _REFUND_LEDGER.clear()
+
+
+# --------------------------------------------------------------------------
+# Live tools (CT-2.2.1 inventory: get_order_status = read_only,
+# issue_refund = write / irreversible). Blocked inside a replay sandbox.
+# --------------------------------------------------------------------------
+@live_tool("get_order_status")
+def get_order_status(order_id: str) -> dict:
+    return order_status_response(lookup_order(order_id))
+
+
+@live_tool("issue_refund")
+def issue_refund(order_id: str, amount: Union[int, float]) -> dict:
+    order = validate_refund_args(order_id, amount)
+    response = refund_response(order, amount)
+    _REFUND_LEDGER.append(dict(response))  # <- the real-world side effect
+    return response
+
+
+ToolBackend = Mapping[str, Callable[..., dict]]
+
+LIVE_TOOLS: dict[str, Callable[..., dict]] = {
+    "get_order_status": get_order_status,
+    "issue_refund": issue_refund,
+}
 
 
 TOOL_CALLER_OUTPUT_SCHEMA = {
@@ -162,7 +230,15 @@ def call_tool(
     order_amounts: Optional[dict] = None,
     force_order_id: Optional[str] = None,
     force_amount: Optional[Union[int, float, str]] = None,
+    tools: Optional[ToolBackend] = None,
 ) -> ToolCallerOutput:
+    """Decide which tool to call with which args, then call it on `tools`.
+
+    `tools` defaults to LIVE_TOOLS (production). The causal engine passes
+    the sandbox's mock-only backend instead (CT-2.2.2); the decision logic
+    above the call is identical either way.
+    """
+    tools = LIVE_TOOLS if tools is None else tools
     tool_name = _select_tool(planner_output)
     raw_query = planner_output.get("raw_query", "")
 
@@ -180,7 +256,7 @@ def call_tool(
 
         args = {"order_id": call_order_id, "amount": amount}
         try:
-            result = issue_refund(call_order_id, amount)
+            result = tools["issue_refund"](call_order_id, amount)
             error = None
         except (OrderNotFoundError, ToolArgSchemaError) as exc:
             result = None
@@ -196,7 +272,7 @@ def call_tool(
 
     args = {"order_id": call_order_id}
     try:
-        result = get_order_status(call_order_id)
+        result = tools["get_order_status"](call_order_id)
         error = None
     except OrderNotFoundError as exc:
         result = None
@@ -232,15 +308,25 @@ def _extract_tool_calls(output: dict) -> list:
 # node type that calls a mock tool), so this is the one instrument(...)
 # call in the pass that isn't just `instrument(AGENT_ROLE, SCHEMA)`.
 # --------------------------------------------------------------------------
-@instrument(AGENT_ROLE, TOOL_CALLER_OUTPUT_SCHEMA, extract_tool_calls=_extract_tool_calls)
-def tool_caller_agent(input_data: dict) -> dict:
+def run_tool_caller(input_data: dict, tools: Optional[ToolBackend] = None) -> dict:
+    """The tool_caller agent body, against any tool backend (undecorated).
+
+    Production goes through `tool_caller_agent` (live tools, instrumented);
+    the replay sandbox calls this with its mock-only backend.
+    """
     result = call_tool(
         planner_output=input_data,
         order_amounts=input_data.get("order_amounts"),
         force_order_id=input_data.get("force_order_id"),
         force_amount=input_data.get("force_amount"),
+        tools=tools,
     )
     return result.to_dict()
+
+
+@instrument(AGENT_ROLE, TOOL_CALLER_OUTPUT_SCHEMA, extract_tool_calls=_extract_tool_calls)
+def tool_caller_agent(input_data: dict) -> dict:
+    return run_tool_caller(input_data, tools=LIVE_TOOLS)
 
 
 if __name__ == "__main__":

@@ -14,9 +14,10 @@ How "constrained to the schema" is enforced (not trusted to the model):
        - every role: `raw_query` is pinned to the node input's query
        - retriever: `category` / `policy_text` come from POLICY_CORPUS for
          the chosen `policy_id` (an unknown id is rejected)
-       - tool_caller: `result` / `error` are produced by re-executing the
-         chosen mock tool on the corrected args — the LLM picks the call,
-         it never fabricates the tool's response
+       - tool_caller: `result` / `error` are produced by executing the
+         chosen tool on the corrected args *in the replay sandbox*
+         (CT-2.2.2) — the LLM picks the call, it never fabricates the
+         tool's response, and the call never reaches a live tool
   3. The grounded output is validated with jsonschema. On a parse or
      validation failure the error is fed back and the call retried, up to
      `max_attempts`. Still invalid -> `CorrectionError`; an unvalidated
@@ -54,6 +55,7 @@ from causal_engine.intervention import (  # noqa: E402
     strip_injection_hooks,
     validate_output,
 )
+from causal_engine.sandbox import ReplaySandbox, UnregisteredToolError  # noqa: E402
 
 DEFAULT_MAX_ATTEMPTS = 3
 
@@ -162,21 +164,14 @@ Return a corrected JSON object that fixes this."""
 # Grounding
 # ---------------------------------------------------------------------
 def execute_mock_tool(tool_name: str, args: dict) -> tuple[Optional[dict], Optional[str]]:
-    """Run one of the toy pipeline's mock tools; returns (result, error).
+    """Answer one tool call in a fresh replay sandbox; returns (result, error).
 
-    CT-2.2.2 will route this through the sandboxed, mock-only tool layer.
-    Today both tools are pure fixture lookups with no side effects.
+    Simulator only (no recordings) and never a live tool (CT-2.2.2).
+    `LLMCorrector.correct` uses a sandbox seeded from the trace instead.
     """
-    from tool_caller import OrderNotFoundError, ToolArgSchemaError, get_order_status, issue_refund
-
-    try:
-        if tool_name == "get_order_status":
-            return get_order_status(args.get("order_id")), None
-        if tool_name == "issue_refund":
-            return issue_refund(args.get("order_id"), args.get("amount")), None
-    except (OrderNotFoundError, ToolArgSchemaError) as exc:
-        return None, str(exc)
-    raise CorrectionError(f"unknown tool_name {tool_name!r}")
+    sandbox = ReplaySandbox()
+    with sandbox.active():
+        return sandbox.execute_safe(tool_name, args)
 
 
 def _query_of(node_input: dict) -> str:
@@ -213,7 +208,10 @@ def ground_output(
         args = out.get("args")
         if not isinstance(args, dict):
             raise CorrectionError("tool_caller output needs an 'args' object")
-        out["result"], out["error"] = tool_executor(out.get("tool_name"), args)
+        try:
+            out["result"], out["error"] = tool_executor(out.get("tool_name"), args)
+        except UnregisteredToolError as exc:  # LLM named a tool that doesn't exist: retryable
+            raise CorrectionError(f"unknown tool_name {out.get('tool_name')!r}: {exc}") from exc
 
     return out
 
@@ -274,7 +272,8 @@ class LLMCorrector:
     llm_client: Any
     model: Optional[str] = None
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
-    tool_executor: Callable[[str, dict], tuple] = execute_mock_tool
+    # None (default): a ReplaySandbox seeded from the trace being corrected.
+    tool_executor: Optional[Callable[[str, dict], tuple]] = None
     strategy: str = field(default="llm", init=False)
 
     def correct(self, node: dict, trace: TraceLike = None) -> Intervention:
@@ -290,6 +289,8 @@ class LLMCorrector:
         prompt = base_prompt
         usage: Optional[dict] = None
         errors: list[str] = []
+        sandbox = ReplaySandbox.from_trace(trace)
+        tool_executor = self.tool_executor or sandbox.execute_safe
 
         for attempt in range(1, self.max_attempts + 1):
             try:
@@ -307,7 +308,8 @@ class LLMCorrector:
                 proposed = json.loads(_strip_fences(response.text or ""))
                 if not isinstance(proposed, dict):
                     raise CorrectionError("response is not a JSON object")
-                grounded = ground_output(role, proposed, node["input"], self.tool_executor)
+                with sandbox.active():
+                    grounded = ground_output(role, proposed, node["input"], tool_executor)
                 validate_output(grounded, schema)
             except (ValueError, CorrectionError) as exc:  # JSONDecodeError is a ValueError
                 errors.append(f"attempt {attempt}: {exc}")
