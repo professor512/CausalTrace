@@ -168,6 +168,8 @@ Used by `TestCase.failure_type` and `ClassificationResult.predicted_failure_type
 | `features_snapshot` | JSON | the feature vector actually fed to the classifier (blame score, output-diff features, node type, etc. — `CT-3.1.3`) — stored for reproducibility/debugging, not recomputed from scratch each time it's displayed |
 | `classified_at` | timestamp | |
 
+**CT-3.1.7 implementation** (`classification_results` in `api/db/schema_phase3.sql`): `replay_batch_id` references `replay_batches` through the composite FK `(run_id, replay_batch_id)`, like `replay_results`, so a tag can't belong to another run's replay; `(run_id, node_id)` references `nodes`; UNIQUE `(replay_batch_id, node_id)`. Two columns added: `probabilities` (JSON, all five class probabilities) and `model_version` (e.g. `gbm-v1:hist_gb`). Only *blamed* nodes are tagged, so a batch has one row per root cause / contributor and none for golden runs. See `CausalTrace_Failure_Classifier.md` §8.
+
 ---
 
 ## 10. Entity: `Explanation`

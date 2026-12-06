@@ -19,9 +19,13 @@ resolve "correct"  ── run.test_case_id, or test_case_name (same query requir
 score_trace (CT-2.3)  ── corrector per node → replay downstream in the CT-2.2 sandbox → blame
    │
    ▼
+tag_report (CT-3.1.7) ── failure type per blamed node (skip with classify=false / --no-classify)
+   │
+   ▼
 save_replay_batch (CT-2.4.2)
-   ├── replay_batches   1 row: verdict, root causes, corrector, full report JSON
-   └── replay_results   1 row per tested node: corrected_output, outcome, blame_score
+   ├── replay_batches          1 row: verdict, root causes, corrector, full report JSON
+   ├── replay_results          1 row per tested node: corrected_output, outcome, blame_score
+   └── classification_results  1 row per tagged node (CT-3.1.7; see CausalTrace_Failure_Classifier.md §8)
 ```
 
 The CLI and the API both call the same function,
@@ -127,7 +131,7 @@ All endpoints require `X-API-Key`.
 The body is optional; every field has a default:
 
 ```json
-{"corrector": "reference", "trials": 1, "test_case_name": null, "joint_fallback": true}
+{"corrector": "reference", "trials": 1, "test_case_name": null, "joint_fallback": true, "classify": true}
 ```
 
 | Field | Values |
@@ -136,12 +140,16 @@ The body is optional; every field has a default:
 | `trials` | 1–5 per node (LLM: 3) |
 | `test_case_name` | only for runs created without a test case; must have the same query |
 | `joint_fallback` | multi-fault fallback (CT-2.3.5) |
+| `classify` | tag blamed nodes with a predicted failure type (CT-3.1.7) |
 
 Response: the summary fields plus `nodes[]` (per agent: `blame`,
 `sufficiency`, `fixes`, `rank`, `corrected_output`,
 `outcome_after_intervention`, `replayed_final_output`, `errors`,
-`replay_id`), `contributors`, `tie`, `tie_break`, `joint`, `cost`,
-`suppressed_side_effects`.
+`replay_id`, and since CT-3.1.7 `predicted_failure_type`,
+`failure_type_confidence`, `failure_type_probabilities`,
+`classification_id`), `contributors`, `tie`, `tie_break`, `joint`, `cost`,
+`suppressed_side_effects`. Summaries also carry `failure_type` (the primary
+root cause's predicted type) and `classifier` (model version).
 
 Errors: `404` unknown run · `422` invalid body, no or mismatched test case,
 incomplete run · `503` LLM unavailable · `401` / `503` auth.
