@@ -55,17 +55,36 @@ def check(case, report):
     return report.primary_root_cause == want, f"top = {want}"
 
 
+def print_evidence(report):
+    """Per-node trial evidence, including why corrections failed."""
+    for n in report.nodes:
+        print(f"    {n.agent_role:12} blame={n.blame:.3f} sufficiency={n.sufficiency:.2f} "
+              f"fixes={n.fixes}/{n.valid_trials} changed={n.changed} failed_trials={len(n.errors)}")
+        for err in dict.fromkeys(n.errors):  # unique, in order
+            print(f"        error: {err[:300]}")
+        if n.changed and n.corrected_output is not None and n.agent_role in ("critic", "executor"):
+            shown = {k: n.corrected_output.get(k) for k in ("decision", "response_text") if k in n.corrected_output}
+            print(f"        corrected: {shown}")
+    if report.joint:
+        print(f"    joint: {report.joint.to_dict()['steps']}")
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--corrector", choices=["reference", "llm"], default="reference")
     p.add_argument("--trials", type=int, default=1, help="trials per node (LLM: try 3-5)")
     p.add_argument("--case", help="validate one case by name")
     p.add_argument("--no-multi", action="store_true", help="skip the multi-fault case")
-    p.add_argument("--verbose", action="store_true", help="print per-node evidence")
+    p.add_argument("--injected-only", action="store_true",
+                   help="skip golden cases (saves LLM calls; golden runs can't receive blame)")
+    p.add_argument("--verbose", action="store_true",
+                   help="print per-node evidence for every case (failing cases always get it)")
     p.add_argument("--json", action="store_true", help="print every report as JSON")
     args = p.parse_args()
 
     cases = list(CASES) + ([] if args.no_multi else list(MULTI_FAULT_CASES))
+    if args.injected_only:
+        cases = [c for c in cases if c["category"] != "golden"]
     if args.case:
         cases = [c for c in cases if c["name"] == args.case]
         if not cases:
@@ -85,19 +104,15 @@ def main() -> int:
         print(json.dumps(reports, indent=2, default=str))
     else:
         print(f"corrector={args.corrector}  trials/node={args.trials}\n")
-        head = f"{'case':34} {'verdict':12} " + " ".join(f"{r[:8]:>8}" for r in ROLES) + "  {'expected':30} result"
+        head = f"{'case':34} {'verdict':12} " + " ".join(f"{r[:8]:>8}" for r in ROLES) + f"  {'expected':30} result"
         print(head)
         print("-" * len(head))
         for case, report, passed, want in rows:
             pct = report.percentages()
             cells = " ".join(f"{pct[r]:>7.1f}%" if r in pct else f"{'-':>8}" for r in ROLES)
             print(f"{case['name']:34} {report.verdict:12} {cells}  {want:30} {'PASS' if passed else 'FAIL'}")
-            if args.verbose:
-                for n in report.nodes:
-                    print(f"    {n.agent_role:12} blame={n.blame:.3f} sufficiency={n.sufficiency:.2f} "
-                          f"fixes={n.fixes}/{n.valid_trials} changed={n.changed} errors={len(n.errors)}")
-                if report.joint:
-                    print(f"    joint: {report.joint.to_dict()['steps']}")
+            if args.verbose or not passed:
+                print_evidence(report)
 
     injected = [r for r in rows if r[0]["category"] == "injected_failure" and "ground_truth_blamed_roles" not in r[0]]
     golden = [r for r in rows if r[0]["category"] == "golden"]
