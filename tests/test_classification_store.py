@@ -153,8 +153,9 @@ class TestClassificationAPI:
         tool = next(n for n in body["nodes"] if n["agent_role"] == "tool_caller")
         assert tool["predicted_failure_type"] == "hallucinated_tool_arg"
         assert tool["classification_id"] and tool["failure_type_confidence"] > 0.5
-        got = client.get(f"/runs/{run_id}/replays/{body['replay_batch_id']}").json()
-        assert got["failure_type"] == "hallucinated_tool_arg"
+        got = client.get(f"/runs/{run_id}/replays/{body['replay_batch_id']}", headers=H)
+        assert got.status_code == 200, got.text
+        assert got.json()["failure_type"] == "hallucinated_tool_arg"
 
     def test_post_replay_classify_false(self, client, seeded):
         run_id = create_run_from_case(seeded, "injected-stale-retrieval-1", created_by="tester")
