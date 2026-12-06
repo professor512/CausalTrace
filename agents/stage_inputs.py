@@ -9,10 +9,55 @@ one node's output, so the two can never drift apart.
 Rules: no I/O, no mutation of arguments. Any upstream stage may be None
 (skipped stages: retriever on order-status/refund, tool_caller on policy
 questions).
+
+CT-2.1.3 adds the retriever/tool_caller builders and the stage-gating
+helpers, so the replay engine re-derives *every* downstream stage's input —
+and whether that stage runs at all — exactly as `run_pipeline` does.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
+
+# Fault-injection hooks (CT-1.1.8–1.1.11). They live in a node's recorded
+# input; the causal engine needs to know which keys they are (to keep them on
+# downstream nodes during replay, and to strip them when "correcting" a node).
+INJECTION_HOOKS = {
+    "retriever": ("force_policy_id",),
+    "tool_caller": ("force_order_id", "force_amount"),
+    "critic": ("truncate_fields",),
+}
+ALL_INJECTION_KEYS = frozenset(k for keys in INJECTION_HOOKS.values() for k in keys)
+
+
+def retriever_runs(planner_out: dict) -> bool:
+    return bool(planner_out.get("needs_policy_lookup"))
+
+
+def tool_caller_runs(planner_out: dict) -> bool:
+    return bool(planner_out.get("needs_order_lookup"))
+
+
+def build_retriever_input(planner_out: dict, force_policy_id: Optional[str] = None) -> dict:
+    retriever_input = {"raw_query": planner_out["raw_query"]}
+    if force_policy_id is not None:
+        retriever_input["force_policy_id"] = force_policy_id
+    return retriever_input
+
+
+def build_tool_caller_input(
+    planner_out: dict,
+    order_amounts: Optional[dict] = None,
+    force_order_id: Optional[str] = None,
+    force_amount: Optional[Any] = None,
+) -> dict:
+    tool_input = dict(planner_out)
+    if order_amounts is not None:
+        tool_input["order_amounts"] = order_amounts
+    if force_order_id is not None:
+        tool_input["force_order_id"] = force_order_id
+    if force_amount is not None:
+        tool_input["force_amount"] = force_amount
+    return tool_input
 
 
 def build_critic_input(
