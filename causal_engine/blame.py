@@ -379,6 +379,11 @@ class NodeBlame:
     model_used: Optional[str]
     replayed_final_output: Optional[dict] = None  # counterfactual final answer (representative trial)
     errors: list = field(default_factory=list)
+    # CT-3.1.7: set by classifier.tagging.tag_report on blamed nodes; None
+    # until a classifier has run (the causal engine never imports Layer 3).
+    predicted_failure_type: Optional[str] = None
+    failure_type_confidence: Optional[float] = None
+    failure_type_probabilities: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return {k: getattr(self, k) for k in self.__dataclass_fields__}
@@ -402,6 +407,8 @@ class BlameReport:
     token_usage: Optional[dict] = None
     suppressed_side_effects: int = 0
     evidence: list = field(default_factory=list, repr=False)
+    classifier: Optional[str] = None                             # CT-3.1.7 model version, if tagged
+    classifications: list = field(default_factory=list, repr=False)  # classifier.tagging.NodeClassification
 
     @property
     def tie(self) -> bool:
@@ -422,6 +429,13 @@ class BlameReport:
 
     def percentages(self, ndigits: int = 1) -> dict:
         return {n.agent_role: round(100 * n.blame, ndigits) for n in self.nodes}
+
+    @property
+    def failure_type(self) -> Optional[str]:
+        """CT-3.1.7: the predicted failure type of the primary root cause."""
+        if self.primary_root_cause is None:
+            return None
+        return self.node(self.primary_root_cause).predicted_failure_type
 
     def to_dict(self) -> dict:
         return {
@@ -444,6 +458,8 @@ class BlameReport:
                 "token_usage": self.token_usage,
             },
             "suppressed_side_effects": self.suppressed_side_effects,
+            "classifier": self.classifier,
+            "failure_type": self.failure_type,
         }
 
 

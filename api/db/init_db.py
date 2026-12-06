@@ -1,8 +1,8 @@
 """
 Schema auto-init (CT-1.7.4, review finding F5, option b).
 
-`apply_schema(engine)` runs schema.sql then schema_phase2.sql (both
-idempotent) under a Postgres advisory lock, so two API workers starting at
+`apply_schema(engine)` runs schema.sql, schema_phase2.sql, then
+schema_phase3.sql (all idempotent) under a Postgres advisory lock, so two API workers starting at
 once cannot race. `init_db()` also seeds the 9 seed test cases.
 Called from the FastAPI lifespan (api/main.py); set AUTO_INIT_SCHEMA=0 to skip.
 """
@@ -16,7 +16,7 @@ from api.db.seed import seed_test_cases
 from api.db.session import get_engine
 
 SCHEMA_DIR = Path(__file__).resolve().parent
-SCHEMA_FILES = ("schema.sql", "schema_phase2.sql")  # order matters
+SCHEMA_FILES = ("schema.sql", "schema_phase2.sql", "schema_phase3.sql")  # order matters
 _ADVISORY_LOCK_KEY = 727_270_001
 
 

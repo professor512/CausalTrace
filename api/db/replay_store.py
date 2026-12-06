@@ -23,6 +23,14 @@ NULL). It still appears in the batch's `report.nodes` with its errors.
 The counterfactual traces themselves are not stored as `runs` (they would
 pollute the run list). Each node's counterfactual final answer is kept in
 `report.nodes[].replayed_final_output`.
+
+CT-3.1.7: when the report was tagged by the failure classifier
+(`classifier.tagging.tag_report`), one `classification_results` row is
+written per tagged (blamed) node, in the same flush, linked to the batch:
+predicted type, confidence, all class probabilities, the feature vector the
+model saw and the model version (Data Model §9). Loading a batch returns
+each node's `predicted_failure_type` / `failure_type_confidence` /
+`failure_type_probabilities` from those rows plus their `classification_id`.
 """
 import uuid
 from datetime import datetime, timezone
@@ -31,7 +39,7 @@ from typing import Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from api.db.models import ReplayBatch, ReplayResult, Run, TestCase
+from api.db.models import ClassificationResult, ReplayBatch, ReplayResult, Run, TestCase
 from api.db.persistence import RunNotFoundError
 
 
@@ -104,6 +112,20 @@ def save_replay_batch(
                 replayed_at=completed_at,
             )
         )
+    for c in getattr(report, "classifications", None) or []:  # CT-3.1.7
+        session.add(
+            ClassificationResult(
+                run_id=run_id,
+                node_id=c.node_id,
+                replay_batch_id=batch.replay_batch_id,
+                predicted_failure_type=c.predicted_failure_type,
+                confidence=float(c.confidence),
+                probabilities=dict(c.probabilities),
+                features_snapshot=dict(c.features_snapshot),
+                model_version=c.model_version,
+                classified_at=completed_at,
+            )
+        )
     session.flush()
     return batch.replay_batch_id
 
@@ -124,6 +146,9 @@ def _summary(batch: ReplayBatch, test_case_name: Optional[str]) -> dict:
         "started_at": batch.started_at,
         "completed_at": batch.completed_at,
         "duration_ms": batch.duration_ms,
+        # CT-3.1.7 (from the stored report; None for batches saved untagged)
+        "failure_type": (batch.report or {}).get("failure_type"),
+        "classifier": (batch.report or {}).get("classifier"),
     }
 
 
@@ -144,11 +169,27 @@ def load_replay_batch(session: Session, run_id: str, replay_batch_id: str) -> di
             .execution_options(populate_existing=True)
         )
     }
+    tags = {
+        c.node_id: c
+        for c in session.scalars(
+            select(ClassificationResult)
+            .where(ClassificationResult.replay_batch_id == replay_batch_id)
+            .execution_options(populate_existing=True)
+        )
+    }
     report = batch.report
     nodes = []
     for n in report["nodes"]:
         row = stored.get(n["node_id"])
-        nodes.append({**n, "replay_id": row.replay_id if row else None})
+        tag = tags.get(n["node_id"])
+        nodes.append({
+            **n,
+            "replay_id": row.replay_id if row else None,
+            "classification_id": tag.classification_id if tag else None,
+            "predicted_failure_type": tag.predicted_failure_type if tag else None,
+            "failure_type_confidence": tag.confidence if tag else None,
+            "failure_type_probabilities": tag.probabilities if tag else None,
+        })
     return {
         **_summary(batch, name),
         "nodes": nodes,

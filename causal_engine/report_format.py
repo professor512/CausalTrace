@@ -8,10 +8,13 @@ the CLI prints:
     Run 3f2c…  case injected-stale-retrieval-1  corrector=reference  trials/node=1
     Verdict: ROOT CAUSE -> retriever
 
-      agent        blame  bar                    sufficiency  fixes  rank
+      agent        blame  bar                    sufficiency  fixes  rank  failure type
       planner       0.0%                                 0.00    0/1
-      retriever   100.0%  ####################           1.00    1/1     1  <- root cause
+      retriever   100.0%  ####################           1.00    1/1     1  stale_retrieval (1.00)  <- root cause
       ...
+
+The failure-type column (CT-3.1.7) appears only when the report was tagged
+by the classifier.
 
 Pure: no database, no I/O.
 """
@@ -53,8 +56,12 @@ def format_blame_report(report: Any) -> str:
         if r.get("tie") and r.get("verdict") == "root_cause":
             verdict += f"  (tie; primary = {r.get('primary_root_cause')}, rule: {r.get('tie_break')})"
     lines.append(f"Verdict: {verdict}")
+    tagged = any(n.get("predicted_failure_type") for n in r["nodes"])
+    if r.get("failure_type"):
+        lines.append(f"Failure type: {r['failure_type']}  (classifier {r.get('classifier')})")
     lines.append("")
-    lines.append(f"  {'agent':12} {'blame':>7}  {'':{BAR_WIDTH}}  {'sufficiency':>11}  {'fixes':>5}  rank")
+    header = f"  {'agent':12} {'blame':>7}  {'':{BAR_WIDTH}}  {'sufficiency':>11}  {'fixes':>5}  rank"
+    lines.append(header + ("  failure type" if tagged else ""))
 
     for n in r["nodes"]:
         blame = float(n.get("blame") or 0.0)
@@ -64,9 +71,14 @@ def format_blame_report(report: Any) -> str:
         mark = "  <- root cause" if n["agent_role"] in roots else ""
         if n.get("correction_failed"):
             mark += "  (correction failed)"
+        ftype = ""
+        if tagged:
+            ft = n.get("predicted_failure_type")
+            conf = n.get("failure_type_confidence")
+            ftype = f"  {ft} ({conf:.2f})" if ft and conf is not None else (f"  {ft}" if ft else "")
         lines.append(
             f"  {n['agent_role']:12} {100 * blame:6.1f}%  {bar:{BAR_WIDTH}}  "
-            f"{float(n.get('sufficiency') or 0):11.2f}  {fixes:>5}  {rank:>4}{mark}"
+            f"{float(n.get('sufficiency') or 0):11.2f}  {fixes:>5}  {rank:>4}{ftype}{mark}"
         )
 
     errors = [(n["agent_role"], e) for n in r["nodes"] for e in dict.fromkeys(n.get("errors") or [])]

@@ -72,6 +72,8 @@ class ReplayCreate(BaseModel):
     # Needed only for runs created without a test case; must have the same query as the run.
     test_case_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     joint_fallback: bool = True
+    # CT-3.1.7: tag blamed nodes with a predicted failure type (stored in classification_results)
+    classify: bool = True
 
 
 class NodeBlameOut(BaseModel):
@@ -93,6 +95,11 @@ class NodeBlameOut(BaseModel):
     model_used: Optional[str] = None
     errors: list[str] = []
     replay_id: Optional[str] = None  # the replay_results row (None if the node was never tested)
+    # CT-3.1.7: failure-type tag (blamed nodes only; None elsewhere or when not classified)
+    predicted_failure_type: Optional[FailureTypeFilter] = None
+    failure_type_confidence: Optional[float] = None
+    failure_type_probabilities: Optional[dict[str, float]] = None
+    classification_id: Optional[str] = None  # the classification_results row
 
 
 class ReplayBatchSummary(BaseModel):
@@ -110,6 +117,8 @@ class ReplayBatchSummary(BaseModel):
     started_at: datetime
     completed_at: Optional[datetime] = None
     duration_ms: Optional[int] = None
+    failure_type: Optional[FailureTypeFilter] = None  # CT-3.1.7: primary root cause's predicted type
+    classifier: Optional[str] = None                  # model version that produced the tags
 
 
 class ReplayBatchDetail(ReplayBatchSummary):

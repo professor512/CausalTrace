@@ -11,7 +11,8 @@ def test_apply_schema_is_idempotent_and_creates_all_tables(engine):
     apply_schema(engine)
     apply_schema(engine)
     names = set(inspect(engine).get_table_names())
-    assert {"runs", "nodes", "edges", "test_cases", "replay_results"} <= names
+    assert {"runs", "nodes", "edges", "test_cases", "replay_results", "replay_batches",
+            "classification_results"} <= names
 
 
 def test_lifespan_runs_init_db_when_enabled(monkeypatch):

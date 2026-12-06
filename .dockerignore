@@ -7,4 +7,9 @@ venv/
 __pycache__/
 *.pyc
 dashboard/node_modules/
-data/
+# data/ is excluded except the failure classifier's committed dataset (CT-3.1.4:
+# the API trains the default classifier from it on first use)
+data/*
+!data/failure_classifier
+# local model pickles are rebuilt in the image's own environment
+classifier/artifacts/

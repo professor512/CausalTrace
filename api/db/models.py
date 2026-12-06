@@ -1,8 +1,9 @@
 """
 SQLAlchemy models — CausalTrace (CT-1.3.2, extended in CT-1.7.2)
 
-These mirror `api/db/schema.sql` (CT-1.3.1) and `api/db/schema_phase2.sql`
-(CT-1.7.2), which are the SOURCE OF TRUTH for the database. The models exist
+These mirror `api/db/schema.sql` (CT-1.3.1), `api/db/schema_phase2.sql`
+(CT-1.7.2) and `api/db/schema_phase3.sql` (CT-3.1.7), which are the SOURCE
+OF TRUTH for the database. The models exist
 so Python code can read/write rows; they are not used to create the
 production schema (no `create_all`). A test (`tests/test_db_models.py`)
 compares these columns against the live database so the two cannot silently
@@ -314,4 +315,55 @@ class ReplayBatch(Base):
         ),
         UniqueConstraint("run_id", "replay_batch_id"),
         Index("idx_replay_batches_run", "run_id", "started_at"),  # schema orders started_at DESC
+    )
+
+
+class ClassificationResult(Base):
+    """Failure-type tag for one blamed node of a replay batch (data model §9; CT-3.1.7)."""
+
+    __tablename__ = "classification_results"
+
+    classification_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    run_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("runs.run_id", ondelete="CASCADE"), nullable=False
+    )
+    node_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    replay_batch_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    predicted_failure_type: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    probabilities: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    features_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    model_version: Mapped[str] = mapped_column(Text, nullable=False)
+    classified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            _in("predicted_failure_type", FAILURE_TYPES),
+            name="classification_results_predicted_failure_type_check",
+        ),
+        CheckConstraint(
+            "confidence >= 0 AND confidence <= 1", name="classification_results_confidence_check"
+        ),
+        CheckConstraint(
+            "jsonb_typeof(probabilities) = 'object'", name="classification_results_probabilities_check"
+        ),
+        CheckConstraint(
+            "jsonb_typeof(features_snapshot) = 'object'",
+            name="classification_results_features_snapshot_check",
+        ),
+        ForeignKeyConstraint(
+            ["run_id", "node_id"], ["nodes.run_id", "nodes.node_id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["run_id", "replay_batch_id"],
+            ["replay_batches.run_id", "replay_batches.replay_batch_id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("replay_batch_id", "node_id"),
+        Index("idx_classification_run_batch", "run_id", "replay_batch_id"),
+        Index("idx_classification_type", "predicted_failure_type"),
     )

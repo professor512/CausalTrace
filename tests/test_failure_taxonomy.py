@@ -61,6 +61,7 @@ def test_validation_helpers():
 @pytest.mark.parametrize("sql_file,column", [
     ("schema.sql", "injected_failure_type"),
     ("schema_phase2.sql", "failure_type"),
+    ("schema_phase3.sql", "predicted_failure_type"),
 ])
 def test_sql_check_constraints_use_the_same_labels(sql_file, column):
     sql = (ROOT / "api" / "db" / sql_file).read_text(encoding="utf-8")
