@@ -45,6 +45,7 @@ _AGENTS = str(Path(__file__).resolve().parents[1] / "agents")
 if _AGENTS not in sys.path:
     sys.path.insert(0, _AGENTS)
 
+from causal_engine.sandbox import ReplaySandbox, sandboxed_agent_registry  # noqa: E402
 from instrumentation.instrument import active_trace  # noqa: E402
 from stage_inputs import ALL_INJECTION_KEYS  # noqa: E402
 
@@ -198,26 +199,15 @@ class ManualCorrector:
         return _make(node, self.corrected_output, self.strategy, "manual", notes=self.notes)
 
 
-def default_agent_registry() -> dict:
+def default_agent_registry(sandbox: Optional[ReplaySandbox] = None) -> dict:
     """role -> callable(input_dict) -> output_dict, deterministic path.
 
-    The replay engine (CT-2.1.3) uses the same registry for downstream
-    re-execution. CT-2.2.2 replaces the `tool_caller` entry with a
-    mock-only sandboxed implementation — this mapping is the swap point.
+    The registry every corrector and the replay engine (CT-2.1.3) use. Its
+    `tool_caller` is always bound to a mock-only `ReplaySandbox` (CT-2.2.2):
+    the causal engine has no way to build a registry with live tools. Pass
+    `sandbox` to share one (and its call ledger) with the caller.
     """
-    from critic import critic_agent
-    from executor import executor_agent
-    from planner import planner_agent
-    from retriever import retriever_agent
-    from tool_caller import tool_caller_agent
-
-    return {
-        "planner": planner_agent,
-        "retriever": retriever_agent,
-        "tool_caller": tool_caller_agent,
-        "critic": critic_agent,
-        "executor": executor_agent,
-    }
+    return sandboxed_agent_registry(sandbox)
 
 
 @dataclass
@@ -230,13 +220,16 @@ class ReferenceCorrector:
     strategy: str = field(default="reference", init=False)
 
     def correct(self, node: dict, trace: TraceLike = None) -> Intervention:
-        agents = self.agents or default_agent_registry()
+        # Re-running a tool_caller is a tool call: it goes through a sandbox
+        # (recordings from `trace` when given), with the tripwire armed.
+        sandbox = ReplaySandbox.from_trace(trace)
+        agents = self.agents or default_agent_registry(sandbox)
         role = node["agent_role"]
         if role not in agents:
             raise CorrectionError(f"no agent registered for role {role!r}")
         clean_input = strip_injection_hooks(node["input"])
         removed = sorted(set(node["input"]) - set(clean_input))
-        with outside_any_trace():
+        with outside_any_trace(), sandbox.active():
             corrected = agents[role](copy.deepcopy(clean_input))
         note = f"stripped hooks: {removed}" if removed else "no hooks on this node"
         return _make(node, corrected, self.strategy, "reference:clean_rerun", notes=note)

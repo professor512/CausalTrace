@@ -23,8 +23,11 @@ place — the intervened node — and nothing else):
     node would also silently remove downstream faults and blame would leak
     upstream.
   * Downstream agents come from an injectable registry
-    (`default_agent_registry()`); CT-2.2.2 swaps `tool_caller` for a
-    sandboxed mock-only implementation there.
+    (`default_agent_registry()`), whose `tool_caller` is bound to a
+    mock-only `ReplaySandbox` seeded with the original trace's tool calls
+    (CT-2.2.2). Every agent call runs with the live-tool tripwire armed, so
+    even a custom registry that wires in a live tool fails loudly instead of
+    acting. The sandbox's call ledger is returned on `ReplayedRun.sandbox`.
 
 The replay is recorded as a brand-new `Trace` (fresh run_id) whose nodes
 are the counterfactual run — what CT-2.4.2 persists and the dashboard's
@@ -57,6 +60,7 @@ from causal_engine.intervention import (  # noqa: E402
     outside_any_trace,
 )
 from causal_engine.outcome import OutcomeComparison, compare_outcome  # noqa: E402
+from causal_engine.sandbox import ReplaySandbox  # noqa: E402
 from instrumentation.instrument import Trace  # noqa: E402
 from stage_inputs import (  # noqa: E402
     INJECTION_HOOKS,
@@ -126,6 +130,7 @@ class ReplayedRun:
     reused_roles: list = field(default_factory=list)
     reexecuted_roles: list = field(default_factory=list)
     skipped_roles: list = field(default_factory=list)
+    sandbox: ReplaySandbox = field(default_factory=ReplaySandbox)
 
     def to_dict(self) -> dict:
         return {
@@ -136,6 +141,7 @@ class ReplayedRun:
             "reused_roles": self.reused_roles,
             "reexecuted_roles": self.reexecuted_roles,
             "skipped_roles": self.skipped_roles,
+            "sandbox": self.sandbox.summary(),
             "trace": self.trace.to_dict(),
         }
 
@@ -146,12 +152,17 @@ def replay_from(
     *,
     agents: Optional[Mapping[str, Callable[..., dict]]] = None,
     llm_client: Any = None,
+    sandbox: Optional[ReplaySandbox] = None,
 ) -> ReplayedRun:
     """Re-execute everything downstream of `intervention`'s node.
 
     `llm_client`: None (default) re-runs downstream agents on their
     deterministic path. Pass a client to replay an LLM-mode run in LLM
     mode (tool_caller has no LLM path and ignores it).
+
+    `sandbox`: the mock-only tool backend. Default: a fresh
+    `ReplaySandbox.from_trace(trace)`. It is armed around every agent call
+    whether or not `agents` is the default registry.
     """
     td = as_trace_dict(trace)
     by_role = {n["agent_role"]: n for n in td["nodes"]}
@@ -166,7 +177,8 @@ def replay_from(
     if intervention.agent_role not in AGENT_SEQUENCE:
         raise ReplayError(f"unknown agent_role {intervention.agent_role!r}")
 
-    agents = agents or default_agent_registry()
+    sandbox = sandbox if sandbox is not None else ReplaySandbox.from_trace(td)
+    agents = agents or default_agent_registry(sandbox)
     schemas = role_schemas()
     hooks = extract_hooks(td)
     t = AGENT_SEQUENCE.index(intervention.agent_role)
@@ -177,7 +189,8 @@ def replay_from(
 
     def call(role: str, input_data: dict) -> dict:
         fn = agents[role]
-        with outside_any_trace():  # we record explicitly below, never via decorators
+        # record explicitly below, never via decorators; tripwire armed
+        with outside_any_trace(), sandbox.active():
             if llm_client is not None and role != "tool_caller":
                 return fn(copy.deepcopy(input_data), llm_client=llm_client)
             return fn(copy.deepcopy(input_data))
@@ -251,6 +264,7 @@ def replay_from(
         reused_roles=reused,
         reexecuted_roles=reexecuted,
         skipped_roles=skipped,
+        sandbox=sandbox,
     )
 
 
