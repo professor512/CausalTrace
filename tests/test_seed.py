@@ -64,7 +64,7 @@ def test_replay_result_round_trip_and_cross_run_node_rejected(db_session):
     case = next(c for c in CASES if c["name"] == "golden-2")
     trace_a, _, _ = run_case(case)
     trace_b, _, _ = run_case(case)
-    a, b = save_trace(db_session, trace_a), save_trace(db_session, trace_b)
+    a, _b = save_trace(db_session, trace_a), save_trace(db_session, trace_b)
     node_a = trace_a.calls[1].node_id
     node_b = trace_b.calls[1].node_id
     batch = "00000000-0000-0000-0000-00000000b001"

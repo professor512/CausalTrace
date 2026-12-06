@@ -4,8 +4,7 @@ Tool-caller agent — CausalTrace toy pipeline (CT-1.1.3, instrumented per CT-1.
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional, Union
 
 from instrumentation.instrument import instrument

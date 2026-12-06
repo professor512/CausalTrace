@@ -1,0 +1,13 @@
+# Ruff config (CT-0.2.7 follow-up). Without a config file ruff applies its
+# full built-in default rule set, which is far stricter than this project
+# adopted — CI's lint step failed on every PR because of that, never on real bugs.
+# Start from the pyflakes + pycodestyle-error core and tighten deliberately.
+target-version = "py311"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# Scripts/tests insert the repo root and agents/ into sys.path before importing.
+"scripts/*" = ["E402"]
+"tests/*" = ["E402"]
