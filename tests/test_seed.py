@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from api.db.models import ReplayResult, Run, TestCase
+from api.db.models import ReplayBatch, ReplayResult, Run, TestCase
 from api.db.persistence import save_trace
 from api.db.seed import seed_test_cases
 from causal_engine.cases import CASES, run_case
@@ -68,6 +68,14 @@ def test_replay_result_round_trip_and_cross_run_node_rejected(db_session):
     node_a = trace_a.calls[1].node_id
     node_b = trace_b.calls[1].node_id
     batch = "00000000-0000-0000-0000-00000000b001"
+    # CT-2.4.2: every replay_results row belongs to a replay_batches row of the same run
+    db_session.add(
+        ReplayBatch(
+            replay_batch_id=batch, run_id=a, corrector="manual", trials_per_node=1,
+            verdict="not_failed", original_correct=True, report={},
+        )
+    )
+    db_session.flush()
 
     db_session.add(
         ReplayResult(

@@ -2,13 +2,13 @@
 (and, since CT-1.7.2, api/db/schema_phase2.sql)."""
 from sqlalchemy import inspect
 
-from api.db.models import Base, Edge, ReplayResult
+from api.db.models import Base, Edge, ReplayBatch, ReplayResult
 
 
 def test_models_define_the_phase1_and_phase2_tables():
     # no database needed
     assert set(Base.metadata.tables) == {
-        "runs", "nodes", "edges", "test_cases", "replay_results"
+        "runs", "nodes", "edges", "test_cases", "replay_results", "replay_batches"
     }
 
 
@@ -21,12 +21,18 @@ def test_edge_has_run_fk_and_two_composite_node_fks():
     assert all(fk.referred_table.name == "nodes" for fk in composite)
 
 
-def test_replay_result_has_run_fk_and_composite_node_fk():
+def test_replay_result_has_run_fk_and_composite_node_and_batch_fks():
     # no database needed
     fks = ReplayResult.__table__.foreign_key_constraints
-    assert len(fks) == 2
-    composite = [fk for fk in fks if len(fk.columns) == 2]
-    assert len(composite) == 1 and composite[0].referred_table.name == "nodes"
+    assert len(fks) == 3
+    composite = {fk.referred_table.name for fk in fks if len(fk.columns) == 2}
+    assert composite == {"nodes", "replay_batches"}
+
+
+def test_replay_batch_fks():
+    # no database needed (CT-2.4.2)
+    referred = {fk.referred_table.name for fk in ReplayBatch.__table__.foreign_key_constraints}
+    assert referred == {"runs", "test_cases"}
 
 
 def test_models_match_live_schema_columns(engine):

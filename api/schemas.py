@@ -53,3 +53,77 @@ class RunList(BaseModel):
     total: int
     limit: int
     offset: int
+
+# ---------------------------------------------------------------------
+# CT-2.4.3 — counterfactual replay + blame scores
+# ---------------------------------------------------------------------
+CorrectorName = Literal["reference", "llm"]
+Verdict = Literal["not_failed", "root_cause", "joint_cause", "unattributed", "inconclusive"]
+
+
+class ReplayCreate(BaseModel):
+    """Body of POST /runs/{run_id}/replay. Every field is optional."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    # reference = oracle baseline (offline, free); llm = the research method (needs GEMINI_API_KEY)
+    corrector: CorrectorName = "reference"
+    trials: int = Field(default=1, ge=1, le=5)
+    # Needed only for runs created without a test case; must have the same query as the run.
+    test_case_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    joint_fallback: bool = True
+
+
+class NodeBlameOut(BaseModel):
+    node_id: str
+    agent_role: str
+    blame: float
+    sufficiency: float
+    fixes: int
+    breaks: int
+    trials: int
+    valid_trials: int
+    changed: bool
+    influence: float
+    correction_failed: bool
+    rank: Optional[int] = None
+    corrected_output: Optional[dict] = None
+    outcome_after_intervention: Optional[bool] = None
+    replayed_final_output: Optional[dict] = None
+    model_used: Optional[str] = None
+    errors: list[str] = []
+    replay_id: Optional[str] = None  # the replay_results row (None if the node was never tested)
+
+
+class ReplayBatchSummary(BaseModel):
+    replay_batch_id: str
+    run_id: str
+    test_case_name: Optional[str] = None
+    corrector: str
+    model_used: Optional[str] = None
+    trials_per_node: int
+    verdict: Verdict
+    original_correct: bool
+    primary_root_cause: Optional[str] = None
+    root_causes: list[str]
+    created_by: str
+    started_at: datetime
+    completed_at: Optional[datetime] = None
+    duration_ms: Optional[int] = None
+
+
+class ReplayBatchDetail(ReplayBatchSummary):
+    nodes: list[NodeBlameOut]
+    contributors: list[str]
+    tie: bool
+    tie_break: Optional[str] = None
+    joint: Optional[dict] = None
+    cost: dict
+    suppressed_side_effects: int
+
+
+class ReplayBatchList(BaseModel):
+    items: list[ReplayBatchSummary]
+    total: int
+    limit: int
+    offset: int
