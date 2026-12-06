@@ -367,3 +367,52 @@ class ClassificationResult(Base):
         Index("idx_classification_run_batch", "run_id", "replay_batch_id"),
         Index("idx_classification_type", "predicted_failure_type"),
     )
+
+
+class Explanation(Base):
+    """Grounded root-cause explanation of one replay batch (data model §10; CT-3.2.5)."""
+
+    __tablename__ = "explanations"
+
+    explanation_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    run_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("runs.run_id", ondelete="CASCADE"), nullable=False
+    )
+    replay_batch_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    claims: Mapped[list] = mapped_column(JSONB, nullable=False)
+    referenced_fields: Mapped[list] = mapped_column(JSONB, nullable=False)
+    facts: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    generator: Mapped[str] = mapped_column(Text, nullable=False)
+    model_used: Mapped[Optional[str]] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
+    guardrail: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    token_usage: Mapped[Optional[dict]] = mapped_column(JSONB)
+    flagged_unsupported: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    created_by: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'unknown'"))
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # Declared last: an attribute named `text` shadows sqlalchemy's text()
+    # for the rest of the class body (the server_defaults above use it).
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("length(text) > 0", name="explanations_text_check"),
+        CheckConstraint("jsonb_typeof(claims) = 'array'", name="explanations_claims_check"),
+        CheckConstraint(
+            "jsonb_typeof(referenced_fields) = 'array'", name="explanations_referenced_fields_check"
+        ),
+        CheckConstraint("jsonb_typeof(facts) = 'object'", name="explanations_facts_check"),
+        CheckConstraint(_in("generator", ("llm", "template")), name="explanations_generator_check"),
+        CheckConstraint("jsonb_typeof(guardrail) = 'object'", name="explanations_guardrail_check"),
+        ForeignKeyConstraint(
+            ["run_id", "replay_batch_id"],
+            ["replay_batches.run_id", "replay_batches.replay_batch_id"],
+            ondelete="CASCADE",
+        ),
+        Index("idx_explanations_run", "run_id", "generated_at"),  # schema_phase3.sql orders it DESC
+    )

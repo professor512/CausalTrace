@@ -8,10 +8,15 @@ from sqlalchemy.orm import Session
 from api.auth import require_api_key
 from api.db.models import Run, TestCase
 from api.db.persistence import RunNotFoundError, load_trace_dict, save_trace
+from api.db.explanation_store import ExplanationNotFoundError, list_explanations, load_explanation
 from api.db.replay_store import ReplayBatchNotFoundError, list_replay_batches, load_replay_batch
 from api.deps import get_session
+from api.explain_service import ExplainRequestError, NoReplayError, explain_run
 from api.replay_service import ReplayRequestError, replay_run
 from api.schemas import (
+    ExplainCreate,
+    ExplanationList,
+    ExplanationOut,
     FailureTypeFilter,
     ReplayBatchDetail,
     ReplayBatchList,
@@ -176,4 +181,60 @@ def get_replay(run_id: UUID, replay_batch_id: UUID, session: Session = Depends(g
     try:
         return load_replay_batch(session, str(run_id), str(replay_batch_id))
     except ReplayBatchNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------
+# CT-3.2.5 — grounded root-cause explanation
+# ---------------------------------------------------------------------
+@router.post("/{run_id}/explain", response_model=ExplanationOut, status_code=201)
+def explain(
+    run_id: UUID,
+    body: Optional[ExplainCreate] = Body(default=None),
+    session: Session = Depends(get_session),
+    client_name: str = Depends(require_api_key),
+):
+    """Explain a replay batch (default: the run's newest) in plain language,
+    from its causal-test result only, with every sentence citing the facts it
+    uses (CT-3.2.1-3.2.3). 409 if the run was never replayed."""
+    body = body or ExplainCreate()
+    try:
+        outcome = explain_run(
+            session, str(run_id), replay_batch_id=body.replay_batch_id,
+            generator=body.generator, created_by=client_name,
+        )
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    except ReplayBatchNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except NoReplayError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ExplainRequestError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except LLMUnavailableError as exc:
+        raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+    session.commit()
+    return load_explanation(session, str(run_id), outcome.explanation_id)
+
+
+@router.get("/{run_id}/explanations", response_model=ExplanationList)
+def list_run_explanations(
+    run_id: UUID,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+):
+    """Every stored explanation of this run, newest first."""
+    try:
+        items, total = list_explanations(session, str(run_id), limit=limit, offset=offset)
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    return ExplanationList(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/{run_id}/explanations/{explanation_id}", response_model=ExplanationOut)
+def get_run_explanation(run_id: UUID, explanation_id: UUID, session: Session = Depends(get_session)):
+    try:
+        return load_explanation(session, str(run_id), str(explanation_id))
+    except ExplanationNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc

@@ -56,6 +56,7 @@ services:
       - ./instrumentation:/app/instrumentation
       - ./causal_engine:/app/causal_engine
       - ./classifier:/app/classifier
+      - ./explain:/app/explain
       - ./data/failure_classifier:/app/data/failure_classifier
     depends_on:
       postgres:
