@@ -128,9 +128,11 @@ scope (scope doc §4).
 
 - **Run level:** `run_id`, `test_case_name`, `original_correct`, `verdict`,
   `root_causes`, `primary_root_cause`, `contributors`, `tie`, `tie_break`,
-  `corrector`, `trials_per_node`, `joint` (with the repair walk and
-  leave-one-out results), `cost` (`n_corrections`, `n_replays`,
-  `token_usage`, for CT-4.3.4), and `suppressed_side_effects` (CT-2.2).
+  `corrector`, `trials_per_node`, `joint` (with the repair walk,
+  leave-one-out results and its own cost), `cost` (`n_corrections`,
+  `n_replays`, `token_usage`, for CT-4.3.4; since CT-2.5 these totals
+  include the joint fallback's corrections and replays), and
+  `suppressed_side_effects` (CT-2.2).
 - **Per node:** `blame`, `sufficiency`, `fixes`, `breaks`, `trials`,
   `valid_trials`, `changed`, `influence` (share of trials where the final
   output changed at all, a diagnostic for unattributed runs), `rank`, and
