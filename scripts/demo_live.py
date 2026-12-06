@@ -1,4 +1,6 @@
-import sys, os, warnings
+import sys
+import os
+import warnings
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "agents"))

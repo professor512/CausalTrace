@@ -35,7 +35,6 @@ no active trace (the default), this file's behavior, and every existing
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -43,7 +42,7 @@ from critic import CRITIC_OUTPUT_SCHEMA, critic_agent, critic_agent_with_usage
 from executor import EXECUTOR_OUTPUT_SCHEMA, executor_agent, executor_agent_with_usage
 from planner import PLANNER_OUTPUT_SCHEMA, llm_based_plan_with_usage, planner_agent
 from retriever import RETRIEVER_OUTPUT_SCHEMA, llm_based_retrieve_with_usage, retriever_agent
-from tool_caller import TOOL_CALLER_OUTPUT_SCHEMA, tool_caller_agent
+from tool_caller import tool_caller_agent
 from stage_inputs import (
     build_critic_input,
     build_executor_input,
