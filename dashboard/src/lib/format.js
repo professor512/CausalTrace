@@ -3,6 +3,7 @@
 export function formatDuration(ms) {
   if (ms === null || ms === undefined || !Number.isFinite(Number(ms))) return '—'
   const v = Number(ms)
+  if (v < 1) return '< 1 ms' // the toy pipeline often finishes within a millisecond
   if (v < 1000) return `${Math.round(v)} ms`
   if (v < 60_000) return `${(v / 1000).toFixed(1)} s`
   const min = Math.floor(v / 60_000)

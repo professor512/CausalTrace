@@ -5,6 +5,8 @@ import { correctness, formatDuration, formatPercent, formatTimestamp, runStatus,
 test('durations', () => {
   assert.equal(formatDuration(null), '—')
   assert.equal(formatDuration(850), '850 ms')
+  assert.equal(formatDuration(0), '< 1 ms')
+  assert.equal(formatDuration(0.4), '< 1 ms')
   assert.equal(formatDuration(1234), '1.2 s')
   assert.equal(formatDuration(120_000), '2 min')
   assert.equal(formatDuration(125_400), '2 min 5 s')
