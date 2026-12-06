@@ -15,17 +15,15 @@ import os
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import pytest
 
 from planner import planner_agent, PLANNER_OUTPUT_SCHEMA
-from retriever import retriever_agent, RETRIEVER_OUTPUT_SCHEMA
+from retriever import retriever_agent
 from tool_caller import tool_caller_agent, TOOL_CALLER_OUTPUT_SCHEMA
 
 from instrumentation.instrument import (
     Trace,
     active_trace,
     get_active_trace,
-    instrumented_call,
 )
 
 
@@ -63,7 +61,7 @@ def test_multiple_calls_get_increasing_sequence_index_and_sequential_edges():
         planner_out = planner_agent(
             {"query": "Can I return order #1042, a blender bought 10 days ago?"}
         )
-        retriever_out = retriever_agent(
+        retriever_agent(
             {"raw_query": planner_out["raw_query"]}
         )
 
