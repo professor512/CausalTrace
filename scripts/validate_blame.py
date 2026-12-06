@@ -35,13 +35,13 @@ from causal_engine.intervention import ReferenceCorrector  # noqa: E402
 ROLES = ("planner", "retriever", "tool_caller", "critic", "executor")
 
 
-def make_corrector(name):
+def make_corrector(name, rpm=0):
     if name == "reference":
         return ReferenceCorrector()
     from api.config.llm_client import client  # raises if GEMINI_API_KEY is unset
     from causal_engine.llm_corrector import LLMCorrector
 
-    return LLMCorrector(client)
+    return LLMCorrector(client, min_interval_s=60.0 / rpm if rpm else 0.0)
 
 
 def check(case, report):
@@ -66,13 +66,17 @@ def print_evidence(report):
             shown = {k: n.corrected_output.get(k) for k in ("decision", "response_text") if k in n.corrected_output}
             print(f"        corrected: {shown}")
     if report.joint:
-        print(f"    joint: {report.joint.to_dict()['steps']}")
+        for step in report.joint.steps:
+            extra = f"  {step['error'][:200]}" if "error" in step else ""
+            print(f"    joint: {step['role']:12} {step['action']}{extra}")
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--corrector", choices=["reference", "llm"], default="reference")
     p.add_argument("--trials", type=int, default=1, help="trials per node (LLM: try 3-5)")
+    p.add_argument("--rpm", type=float, default=0,
+                   help="LLM: max requests per minute (free tier: use 14). Rate-limit errors are waited out regardless")
     p.add_argument("--case", help="validate one case by name")
     p.add_argument("--no-multi", action="store_true", help="skip the multi-fault case")
     p.add_argument("--injected-only", action="store_true",
@@ -91,7 +95,7 @@ def main() -> int:
             print(f"unknown case {args.case!r}", file=sys.stderr)
             return 2
 
-    corrector = make_corrector(args.corrector)
+    corrector = make_corrector(args.corrector, args.rpm)
     rows, reports = [], []
     for case in cases:
         trace, _, _ = run_case(case)
@@ -124,6 +128,9 @@ def main() -> int:
         print(f"no blame on correct runs   : {sum(r[2] for r in golden)}/{len(golden)} golden cases")
         if multi:
             print(f"joint attribution correct  : {sum(r[2] for r in multi)}/{len(multi)} multi-fault cases")
+        waits = getattr(corrector, "rate_limit_waits", 0)
+        if waits:
+            print(f"rate-limit waits           : {waits} (provider 429s waited out)")
         print(f"\n{'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 

@@ -164,6 +164,23 @@ is the research question: run
 `python scripts/validate_blame.py --corrector llm --trials 3` (needs
 `GEMINI_API_KEY`). That comparison belongs to CT-4.3.1.
 
+**First LLM-corrector run** (`--corrector llm --trials 1 --injected-only`,
+`gemini-3.5-flash-lite`, 2026-12-06):
+
+- **Single-fault cases:** the primary root cause was right on **4 of 4**.
+  Stale retrieval came out retriever 50% / critic 50%: the LLM's critic
+  "correction" overrode the wrong policy (compensation), and the
+  upstream-first tie-break still named the retriever.
+- **Multi-fault case:** not measured. The free tier's 15 requests per minute
+  was exceeded and every correction failed, so the verdict was
+  `inconclusive`. The corrector now waits out 429s using the server's retry
+  hint, and `--rpm 14` paces calls.
+- **Compensation is the main LLM-corrector weakness.** The executor and
+  critic can recompute eligibility from facts in their input, despite the
+  prompt telling them not to compensate. The planned fix is role grounding
+  that pins the decision fields, in the same way `policy_text` is pinned
+  today.
+
 **Mutation check.** Each mechanism was deliberately broken and the blame
 tests re-run: no normalisation → 1 failure; downstream-first tie-break → 3;
 no progressive repair → 3; correct runs not short-circuited → 9.
@@ -178,6 +195,9 @@ no progressive repair → 3; correct runs not short-circuited → 9.
   (future work).
 - **Blame is relative to the corrector.** A node the corrector can't
   improve gets no blame. Comparing corrector quality is part of CT-4.3.
+- **Free-tier rate limits.** A full LLM run makes roughly 40–150 calls;
+  use `--rpm 14` on the free tier. 429s are waited out automatically (up
+  to 5 per correction).
 - **The joint fallback samples once.** With a stochastic corrector, the
   progressive repair uses one sample per node.
 - **Sequential topology.** "Upstream" and "pipeline order" assume v1's fixed

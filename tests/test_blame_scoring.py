@@ -31,6 +31,7 @@ from causal_engine.intervention import (
     CorrectionError,
     ManualCorrector,
     ReferenceCorrector,
+    get_node,
 )
 from causal_engine.llm_corrector import LLMCorrector
 from causal_engine.outcome import BROKE, FIXED, STILL_CORRECT, STILL_WRONG
@@ -353,3 +354,61 @@ def test_validation_script_passes_on_all_cases():
                           capture_output=True, text=True, cwd=ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "4/4 injected cases" in proc.stdout and "PASS" in proc.stdout
+
+
+# ---------------------------------------------------------------------
+# LLM corrector: provider rate limits (429) are waited out, not failures
+# ---------------------------------------------------------------------
+class RateLimitedLLM(FakeLLM):
+    """Fails the first `n` calls with a Gemini-shaped 429, then behaves."""
+
+    def __init__(self, n):
+        super().__init__()
+        self.n, self.calls = n, 0
+
+    def generate_content(self, **kw):
+        self.calls += 1
+        if self.calls <= self.n:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED. Please retry in 43.09s. 'retryDelay': '43s'")
+        return super().generate_content(**kw)
+
+
+def test_rate_limits_are_waited_out_without_using_attempts():
+    from causal_engine.llm_corrector import rate_limit_delay
+
+    assert rate_limit_delay(RuntimeError("429 RESOURCE_EXHAUSTED ... retry in 43.09s")) == 43.09
+    assert rate_limit_delay(RuntimeError("RESOURCE_EXHAUSTED 'retryDelay': '12s'")) == 12.0
+    assert rate_limit_delay(RuntimeError("503 UNAVAILABLE")) is None
+
+    slept = []
+    case = CASES_BY_NAME["injected-hallucinated-tool-arg-1"]
+    node = get_node(_trace(case), "tool_caller")
+    corrector = LLMCorrector(RateLimitedLLM(4), max_attempts=1, sleep=slept.append)
+    iv = corrector.correct(node)
+    assert iv.attempts == 1 and iv.corrected_output["args"] == {"order_id": "1042"}
+    assert slept == [44.09] * 4 and corrector.rate_limit_waits == 4
+
+
+def test_rate_limit_waits_are_capped():
+    case = CASES_BY_NAME["injected-hallucinated-tool-arg-1"]
+    node = get_node(_trace(case), "tool_caller")
+    corrector = LLMCorrector(RateLimitedLLM(100), max_attempts=2, max_rate_limit_waits=3,
+                             sleep=lambda s: None)
+    with pytest.raises(CorrectionError, match="after 2 attempt"):
+        corrector.correct(node)
+    assert corrector.rate_limit_waits == 3
+
+
+def test_min_interval_paces_calls():
+    now = [0.0]
+    slept = []
+
+    def sleep(s):
+        slept.append(round(s, 3))
+        now[0] += s
+
+    case = CASES_BY_NAME["injected-hallucinated-tool-arg-1"]
+    corrector = LLMCorrector(FakeLLM(), min_interval_s=4.0, sleep=sleep, clock=lambda: now[0])
+    report = score_trace(_trace(case), corrector, case)
+    assert report.primary_root_cause == "tool_caller"
+    assert slept == [4.0] * (len(report.nodes) - 1)  # every call after the first waits
