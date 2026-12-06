@@ -27,7 +27,7 @@
 |---|---|---|---|---|
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
-| Phase 2 | Causal / counterfactual replay engine | M3–M4 | Not Started | 0% |
+| Phase 2 | Causal / counterfactual replay engine | M3–M4 | In Progress | 25% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | Not Started | 0% |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
@@ -231,16 +231,16 @@ section's.
 ## PHASE 2 — Causal / Counterfactual Replay Engine (Months 3–4)
 
 ### 2.1 Core Replay Mechanism
-- [ ] `CT-2.1.1` Design the intervention interface: given a node, produce a "corrected" substitute output
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.1.2` Implement "corrected output" generation via LLM call constrained to the node's expected schema
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.1.3` Implement downstream re-execution: given a substituted node output, rerun every downstream agent using it
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.1.4` Implement outcome comparison: does the final output become "correct" after intervention? (define correctness check per test case)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.1.5` 🧪 Manual end-to-end test: single node substitution on a known-bad trace, confirm outcome flips to correct
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-2.1.1` Design the intervention interface: given a node, produce a "corrected" substitute output
+  Status: Done | Owner: | Notes: causal_engine/intervention.py — Intervention + Corrector protocol; Manual + Reference (oracle) correctors; jsonschema-validated
+- [x] `CT-2.1.2` Implement "corrected output" generation via LLM call constrained to the node's expected schema
+  Status: Done | Owner: | Notes: causal_engine/llm_corrector.py — schema-in-prompt + JSON mode, role grounding (corpus / mock-tool re-exec / raw_query), validate+retry; hooks & expected answer hidden from the LLM
+- [x] `CT-2.1.3` Implement downstream re-execution: given a substituted node output, rerun every downstream agent using it
+  Status: Done | Owner: | Notes: causal_engine/replay.py replay_from() — reuses agents/stage_inputs.py builders + gating; downstream injection hooks preserved; records a new counterfactual Trace
+- [x] `CT-2.1.4` Implement outcome comparison: does the final output become "correct" after intervention? (define correctness check per test case)
+  Status: Done | Owner: | Notes: causal_engine/outcome.py — same check_correctness as the original run; fixed/still_wrong/still_correct/broke + delta
+- [x] `CT-2.1.5` 🧪 Manual end-to-end test: single node substitution on a known-bad trace, confirm outcome flips to correct
+  Status: Done | Owner: | Notes: scripts/replay_single_node.py + tests/test_replay_engine.py — all 4 injected cases flip only on their ground-truth node; no golden run breaks
 
 ### 2.2 Side-Effect Safety 🔴
 - [ ] `CT-2.2.1` Identify every tool call in the toy pipeline with real-world side effects (even mocked ones)
