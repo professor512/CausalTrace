@@ -12,9 +12,10 @@ Two generators, one output shape (`Explanation`):
             (api/config/llm_client.EXPLANATION_MODEL, JSON mode) per attempt.
             The reply is parsed and checked by explain.guardrails; on a
             format error or any violation the violations are fed back and
-            the call retried, up to `max_attempts`. Rate limits (429) wait
-            for the server's hint and do not use up an attempt (same policy
-            as the LLM corrector). If every attempt fails, the result is the
+            the call retried, up to `max_attempts`. Temporary provider errors
+            wait and do not use up an attempt: rate limits (429) for the
+            server's hint, overload (503 "high demand") with backoff
+            (`transient_delay`). If every attempt fails, the result is the
             template explanation with `guardrail.fallback_reason` set and the
             rejected attempts' violations kept, unless `fallback=False`, in
             which case ExplanationError is raised. An explanation that failed
@@ -43,6 +44,24 @@ from explain.prompt import PROMPT_VERSION, build_prompt, retry_prompt
 GENERATORS = ("llm", "template")
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_MAX_RATE_LIMIT_WAITS = 5
+OVERLOAD_BACKOFF_S = (5.0, 10.0, 20.0, 40.0, 60.0)  # waits for 503 / overloaded, in order
+_OVERLOADED = ("503", "UNAVAILABLE", "overloaded", "high demand")
+
+
+def transient_delay(exc: BaseException, waits_so_far: int) -> Optional[float]:
+    """Seconds to wait before retrying a *temporary* provider error, else None.
+
+    429 / RESOURCE_EXHAUSTED: the server's retry hint (rate_limit_delay).
+    503 / UNAVAILABLE / "high demand": the model is overloaded; back off
+    5, 10, 20, 40, 60 s. Neither is the model's fault, so neither uses up an
+    attempt; both are capped by max_rate_limit_waits."""
+    delay = rate_limit_delay(exc)
+    if delay is not None:
+        return delay
+    text = str(exc)
+    if any(marker in text for marker in _OVERLOADED):
+        return OVERLOAD_BACKOFF_S[min(waits_so_far, len(OVERLOAD_BACKOFF_S) - 1)]
+    return None
 
 
 class ExplanationError(RuntimeError):
@@ -227,14 +246,14 @@ class LLMExplainer:
         prompt = build_prompt(facts)
         usage: Optional[dict] = None
         history: list[str] = []
-        attempt, waits = 0, 0
+        attempt, waits, replies = 0, 0, 0
         while attempt < self.max_attempts:
             attempt += 1
             try:
                 response = self.llm_client.models.generate_content(
                     model=model, contents=prompt, config={"response_mime_type": "application/json"})
             except Exception as exc:  # noqa: BLE001 - provider errors use up an attempt
-                delay = rate_limit_delay(exc)
+                delay = transient_delay(exc, waits)
                 if delay is not None and waits < self.max_rate_limit_waits:
                     waits += 1
                     attempt -= 1
@@ -243,6 +262,7 @@ class LLMExplainer:
                 history.append(f"attempt {attempt}: LLM call failed: {_short(exc)}")
                 continue
             usage = _add_usage(usage, _usage(response))
+            replies += 1
             try:
                 claims = parse_response(getattr(response, "text", "") or "")
             except ResponseFormatError as exc:
@@ -257,7 +277,10 @@ class LLMExplainer:
             history += [f"attempt {attempt}: {p}" for p in problems]
             prompt = retry_prompt(facts, problems)
 
-        reason = f"no LLM reply passed the guardrails in {self.max_attempts} attempt(s)"
+        if replies == 0:
+            reason = f"the LLM was unavailable: all {self.max_attempts} attempt(s) failed with provider errors"
+        else:
+            reason = f"no LLM reply passed the guardrails in {self.max_attempts} attempt(s)"
         if not self.fallback:
             raise ExplanationError(reason + ": " + " | ".join(history))
         return template_explanation(facts, attempts=attempt, violations=history, fallback_reason=reason,
@@ -275,5 +298,5 @@ def explain_report(report: Mapping[str, Any], *, generator: str = "llm", llm_cli
     return LLMExplainer(llm_client, **kwargs).explain(facts)
 
 
-__all__ = ["Explanation", "ExplanationError", "GENERATORS", "LLMExplainer", "ROLES", "explain_report",
+__all__ = ["Explanation", "ExplanationError", "GENERATORS", "LLMExplainer", "transient_delay", "ROLES", "explain_report",
            "role_name", "template_claims", "template_explanation"]

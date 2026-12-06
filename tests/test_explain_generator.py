@@ -125,6 +125,36 @@ def test_provider_errors_use_attempts_then_fall_back(stale_facts):
     exp = LLMExplainer(FakeLLM(RuntimeError("500 internal")), model="m", max_attempts=2).explain(stale_facts)
     assert exp.generator == "template"
     assert all("LLM call failed" in v for v in exp.guardrail["violations"])
+    assert "LLM was unavailable" in exp.guardrail["fallback_reason"]  # not blamed on the guardrails
+
+
+OVERLOADED = RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently "
+                          "experiencing high demand.', 'status': 'UNAVAILABLE'}}")
+
+
+def test_overload_backs_off_without_using_an_attempt(stale_facts):
+    waits = []
+    llm = FakeLLM(OVERLOADED, OVERLOADED, GOOD_REPLY)
+    exp = LLMExplainer(llm, model="m", max_attempts=1, sleep=waits.append).explain(stale_facts)
+    assert exp.generator == "llm" and exp.guardrail["attempts"] == 1
+    assert waits == [6.0, 11.0]  # 5 s then 10 s backoff (+1 s margin)
+
+
+def test_persistent_overload_falls_back_with_an_honest_reason(stale_facts):
+    waits = []
+    exp = LLMExplainer(FakeLLM(OVERLOADED), model="m", max_attempts=3, max_rate_limit_waits=2,
+                       sleep=waits.append).explain(stale_facts)
+    assert len(waits) == 2  # bounded
+    assert exp.generator == "template"
+    assert exp.guardrail["fallback_reason"].startswith("the LLM was unavailable")
+
+
+def test_transient_delay_classification():
+    from explain.generator import transient_delay
+
+    assert transient_delay(RuntimeError("429 RESOURCE_EXHAUSTED retry in 3s"), 0) == 3.0
+    assert transient_delay(OVERLOADED, 0) == 5.0 and transient_delay(OVERLOADED, 9) == 60.0
+    assert transient_delay(RuntimeError("400 INVALID_ARGUMENT"), 0) is None
 
 
 def test_needs_a_client_and_valid_attempts(stale_facts):

@@ -94,11 +94,15 @@ explanation; bump it whenever the template or whitelist changes.
 
 - **Retries:** up to `max_attempts` (3), each time feeding the violations
   back in the prompt.
-- **Rate limits:** a 429 waits for the server's hint and doesn't use up an
-  attempt (same policy as the LLM corrector).
+- **Temporary provider errors** don't use up an attempt: a 429 waits for
+  the server's retry hint, and a 503 ("model experiencing high demand")
+  backs off 5 → 10 → 20 → 40 → 60 s. Both are capped at 5 waits per
+  explanation.
 - **Fallback:** if every attempt fails, it returns the **template**
   explanation with `guardrail.fallback_reason` set, keeping the rejected
-  attempts' violations and token usage. `fallback=False` raises instead.
+  attempts' violations and token usage. The reason says whether the model
+  was unavailable or its replies failed the guardrails. `fallback=False`
+  raises instead.
 
 **It never returns an explanation that failed the guardrails.**
 
