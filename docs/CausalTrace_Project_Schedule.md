@@ -273,12 +273,12 @@ section's.
   Status: Done | Owner: | Notes: shared api/replay_service.replay_run(); plus GET /runs/{id}/replays and /replays/{batch_id}; synchronous (LLM runs take minutes)
 
 ### 2.5 Phase 2 Wrap-up
-- [ ] `CT-2.5.1` 🧪 Run full blame-scoring pipeline across all 4 injected-failure scenarios + all golden test cases (no false positives on correct runs)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.5.2` 📄 Write up causal engine design + validation results as an internal doc (this becomes the Methods section skeleton later)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.5.3` Milestone demo: trigger replay via API, show blame scores per node for a failed run
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-2.5.1` 🧪 Run full blame-scoring pipeline across all 4 injected-failure scenarios + all golden test cases (no false positives on correct runs)
+  Status: Done | Owner: | Notes: scripts/phase2_validation.py (--api / --db / --offline) — run → store → replay → stored blame → ground-truth check; 4/4 top-1, 0/5 false positives, multi-fault 1/1 (reference corrector); docs/results/phase2_validation_reference_offline.md; DB/API sweep in tests/test_phase2_wrapup_db.py
+- [x] `CT-2.5.2` 📄 Write up causal engine design + validation results as an internal doc (this becomes the Methods section skeleton later)
+  Status: Done | Owner: | Notes: docs/CausalTrace_Causal_Engine_Methods.md — formulation, correctors, replay faithfulness, safety, blame + joint fallback, interfaces, validation (reference + LLM T=1), cost, threats to validity, open items
+- [x] `CT-2.5.3` Milestone demo: trigger replay via API, show blame scores per node for a failed run
+  Status: Done | Owner: | Notes: scripts/phase2_demo.py + docs/CausalTrace_Phase2_Milestone_Demo.md (script, talking points, troubleshooting, recorded runs)
 
 ---
 

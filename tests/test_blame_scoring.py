@@ -412,3 +412,14 @@ def test_min_interval_paces_calls():
     report = score_trace(_trace(case), corrector, case)
     assert report.primary_root_cause == "tool_caller"
     assert slept == [4.0] * (len(report.nodes) - 1)  # every call after the first waits
+
+
+def test_joint_fallback_cost_is_counted_in_the_report():
+    """CT-2.5.2: the fallback's own corrections/replays belong in the cost
+    totals (CT-4.3.4 benchmarks them). Full walk: 4 corrections, 2 replays;
+    leave-out-retriever: 4, 0; leave-out-critic: 4, 1."""
+    report = score_trace(_trace(MULTI), ReferenceCorrector(), MULTI)
+    j = report.joint
+    assert (j.n_corrections, j.n_replays) == (12, 3)
+    assert (report.n_corrections, report.n_replays) == (5 + 12, 1 + 3)
+    assert report.to_dict()["joint"]["cost"]["n_replays"] == 3

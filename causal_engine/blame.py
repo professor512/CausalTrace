@@ -197,6 +197,11 @@ class JointRepair:
     necessary: list = field(default_factory=list)   # roles whose omission breaks the fix
     leave_one_out: dict = field(default_factory=dict)  # role -> still fixed without it?
     steps: list = field(default_factory=list)       # walk log for the full repair
+    # cost of the fallback itself (all walks), added to the report's totals
+    n_corrections: int = 0
+    n_replays: int = 0
+    token_usage: Optional[dict] = None
+    suppressed_side_effects: int = 0
 
     @property
     def blamed(self) -> list:
@@ -212,6 +217,8 @@ class JointRepair:
             "leave_one_out": self.leave_one_out,
             "blamed": self.blamed,
             "steps": self.steps,
+            "cost": {"n_corrections": self.n_corrections, "n_replays": self.n_replays,
+                     "token_usage": self.token_usage},
         }
 
 
@@ -264,11 +271,13 @@ def _one_trial(td, node, original_final, corrector, test_case, agents, llm_clien
 # =====================================================================
 # CT-2.3.5 — joint fallback (progressive repair + leave-one-out)
 # =====================================================================
-def _progressive_repair(td, corrector, test_case, agents, llm_client, skip: Optional[str] = None):
+def _progressive_repair(td, corrector, test_case, agents, llm_client, skip: Optional[str] = None,
+                        cost: Optional[JointRepair] = None):
     """Walk the pipeline correcting each node in the already-repaired world.
-    Returns (repaired_roles, fixed, steps)."""
+    Returns (repaired_roles, fixed, steps); adds the walk's cost to `cost`."""
     cur = td
     repaired, steps = [], []
+    cost = cost if cost is not None else JointRepair([], False)
     for role in AGENT_SEQUENCE:
         if _is_correct(get_node(cur, "executor")["output"], test_case):
             break
@@ -278,15 +287,20 @@ def _progressive_repair(td, corrector, test_case, agents, llm_client, skip: Opti
         if role == skip:
             steps.append({"role": role, "action": "left_uncorrected"})
             continue
+        cost.n_corrections += 1
         try:
             iv = corrector.correct(node, cur)
         except CorrectionError as exc:
             steps.append({"role": role, "action": "correction_failed", "error": str(exc)})
             continue
+        cost.token_usage = _add_usage(cost.token_usage, iv.token_usage)
         if not iv.changed:
             steps.append({"role": role, "action": "unchanged"})
             continue
-        cur = replay_from(cur, iv, agents=agents, llm_client=llm_client).trace.to_dict()
+        replay = replay_from(cur, iv, agents=agents, llm_client=llm_client)
+        cost.n_replays += 1
+        cost.suppressed_side_effects += len(replay.sandbox.suppressed_side_effects)
+        cur = replay.trace.to_dict()
         repaired.append(role)
         steps.append({"role": role, "action": "corrected", "changed_fields": iv.changed_fields})
     fixed = _is_correct(get_node(cur, "executor")["output"], test_case)
@@ -302,11 +316,14 @@ def repair_jointly(
     llm_client: Any = None,
 ) -> JointRepair:
     td = as_trace_dict(trace)
-    repaired, fixed, steps = _progressive_repair(td, corrector, test_case, agents, llm_client)
-    joint = JointRepair(repaired=repaired, fixed=fixed, steps=steps)
+    joint = JointRepair(repaired=[], fixed=False)
+    joint.repaired, joint.fixed, joint.steps = _progressive_repair(
+        td, corrector, test_case, agents, llm_client, cost=joint)
+    repaired, fixed = joint.repaired, joint.fixed
     if fixed and len(repaired) > 1:
         for role in repaired:
-            _, still_fixed, _ = _progressive_repair(td, corrector, test_case, agents, llm_client, skip=role)
+            _, still_fixed, _ = _progressive_repair(td, corrector, test_case, agents, llm_client,
+                                                    skip=role, cost=joint)
             joint.leave_one_out[role] = still_fixed
         joint.necessary = [r for r in repaired if not joint.leave_one_out[r]]
     elif fixed:
@@ -493,6 +510,12 @@ def score_trace(
             replayed_final_output=rep.final_output if rep else None,
             errors=[t.error for t in ev.trials if t.error],
         ))
+
+    if joint is not None:
+        n_corr += joint.n_corrections
+        n_replays += joint.n_replays
+        usage = _add_usage(usage, joint.token_usage)
+        suppressed += joint.suppressed_side_effects
 
     return BlameReport(
         run_id=td.get("run_id"),

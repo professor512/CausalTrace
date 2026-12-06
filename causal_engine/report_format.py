@@ -89,4 +89,4 @@ def format_blame_report(report: Any) -> str:
         f"tokens: {(cost.get('token_usage') or {}).get('total_tokens', 0)}   "
         f"suppressed side effects: {r.get('suppressed_side_effects', 0)}"
     )
-    return "\n".join(lines)
+    return "\n".join(line.rstrip() for line in lines)
