@@ -17,7 +17,8 @@ Usage (repo root, venv active):
     python scripts/replay_single_node.py --case injected-schema-mismatch-1 --node tool_caller --json
     python scripts/replay_single_node.py --list
 
-Exit code: 0 on success (whatever the verdict), 2 on a usage/correction error.
+Exit code: 0 on success (whatever the verdict), 2 on a usage/correction error,
+3 if any live tool executed during the replay (CT-2.2 safety violation).
 Use --expect fixed|still_wrong|still_correct|broke to make it assert.
 """
 import argparse
@@ -37,6 +38,7 @@ from causal_engine.intervention import (  # noqa: E402
     ReferenceCorrector,
 )
 from causal_engine.replay import run_intervention  # noqa: E402
+from tool_safety import live_execution_counts  # noqa: E402
 
 
 def banner(text: str) -> None:
@@ -81,11 +83,14 @@ def main() -> int:
 
     case = CASES_BY_NAME[args.case]
     trace, _, original_ok = run_case(case)
+    live_before = live_execution_counts()
     try:
         result = run_intervention(trace, args.node, make_corrector(args), case)
     except (CorrectionError, NodeNotFoundError) as exc:
         print(f"replay failed: {exc}", file=sys.stderr)
         return 2
+    live_after = live_execution_counts()
+    live_during_replay = sum(live_after.values()) - sum(live_before.values())
 
     if args.json:
         print(json.dumps(result.to_dict(), indent=2, default=str))
@@ -113,11 +118,24 @@ def main() -> int:
         print(f"skipped        : {r.skipped_roles}")
         print(f"final output   : {r.final_output['response_text']!r}")
 
-        banner("4. Outcome")
+        banner("4. Side-effect sandbox (CT-2.2)")
+        calls = r.sandbox.calls
+        if not calls:
+            print("tool calls     : none during re-execution")
+        for c in calls:
+            what = f"error={c.error!r}" if c.error else "ok"
+            flag = "  <- write suppressed, no real action" if c.suppressed_side_effect else ""
+            print(f"  {c.tool_name}({c.args})  [{c.side_effect}, from {c.source}]  {what}{flag}")
+        print(f"live tool calls: {live_during_replay}  (measured; must be 0)")
+
+        banner("5. Outcome")
         print(f"correct before : {oc.original_correct}")
         print(f"correct after  : {oc.replayed_correct}")
         print(f"verdict        : {oc.status.upper()}  (delta {oc.delta:+d})")
 
+    if live_during_replay:
+        print(f"\nSAFETY VIOLATION: {live_during_replay} live tool call(s) during replay", file=sys.stderr)
+        return 3
     if args.expect and result.outcome.status != args.expect:
         print(f"\nEXPECTATION FAILED: wanted {args.expect}, got {result.outcome.status}", file=sys.stderr)
         return 1

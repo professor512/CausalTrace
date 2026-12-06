@@ -243,14 +243,14 @@ section's.
   Status: Done | Owner: | Notes: scripts/replay_single_node.py + tests/test_replay_engine.py — all 4 injected cases flip only on their ground-truth node; no golden run breaks
 
 ### 2.2 Side-Effect Safety 🔴
-- [ ] `CT-2.2.1` Identify every tool call in the toy pipeline with real-world side effects (even mocked ones)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.2.2` Build a sandboxed/mock execution mode that intercepts tool calls during replay and never performs the real action
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.2.3` 🧪 Test: confirm replay mode never triggers a real side effect, only mocked ones
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.2.4` 📄 Document the safety guarantee clearly (for both engineering and the eventual paper)
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-2.2.1` Identify every tool call in the toy pipeline with real-world side effects (even mocked ones)
+  Status: Done | Owner: | Notes: agents/tool_safety.py TOOL_REGISTRY — get_order_status=read_only, issue_refund=write/irreversible; non-tool surfaces (reply delivery, LLM calls, Postgres, trace pollution) inventoried in docs/CausalTrace_Side_Effect_Safety.md §2
+- [x] `CT-2.2.2` Build a sandboxed/mock execution mode that intercepts tool calls during replay and never performs the real action
+  Status: Done | Owner: | Notes: causal_engine/sandbox.py ReplaySandbox — separate mock-only backend (recording -> simulator -> fail closed); replay, ReferenceCorrector and LLMCorrector grounding all use it; @live_tool tripwire blocks live tools while any sandbox is open
+- [x] `CT-2.2.3` 🧪 Test: confirm replay mode never triggers a real side effect, only mocked ones
+  Status: Done | Owner: | Notes: tests/test_side_effect_safety.py — every node x every seed case: zero live executions, zero refunds; hostile registries blocked; static no-import check; mutation-checked
+- [x] `CT-2.2.4` 📄 Document the safety guarantee clearly (for both engineering and the eventual paper)
+  Status: Done | Owner: | Notes: docs/CausalTrace_Side_Effect_Safety.md (guarantee, inventory, mechanism, evidence, new-tool checklist, limitations, paper paragraph)
 
 ### 2.3 Blame Scoring (all nodes)
 - [ ] `CT-2.3.1` Generalize single-node replay into "try every node, one at a time" loop
