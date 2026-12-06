@@ -120,6 +120,7 @@ class Trial:
     model_used: Optional[str] = None
     token_usage: Optional[dict] = None
     output_changed: bool = False  # did the final output differ at all?
+    final_output: Optional[dict] = None  # the counterfactual final answer
     error: Optional[str] = None
     replay: Optional[ReplayedRun] = None
 
@@ -135,6 +136,7 @@ class Trial:
             "model_used": self.model_used,
             "token_usage": self.token_usage,
             "output_changed": self.output_changed,
+            "final_output": self.final_output,
             "error": self.error,
             "replay_run_id": self.replay.trace.run_id if self.replay else None,
         }
@@ -251,11 +253,12 @@ def _one_trial(td, node, original_final, corrector, test_case, agents, llm_clien
                 model_used=iv.model_used, token_usage=iv.token_usage)
     if not iv.changed:  # identity intervention: outcome is the original outcome
         oc = compare_outcome(original_final, original_final, test_case)
-        return Trial(status=oc.status, **base)
+        return Trial(status=oc.status, final_output=original_final, **base)
 
     replay = replay_from(td, iv, agents=agents, llm_client=llm_client)
     oc = compare_outcome(original_final, replay.final_output, test_case)
-    return Trial(status=oc.status, output_changed=bool(oc.changed_fields), replay=replay, **base)
+    return Trial(status=oc.status, output_changed=bool(oc.changed_fields), replay=replay,
+                 final_output=replay.final_output, **base)
 
 
 # =====================================================================
@@ -357,6 +360,7 @@ class NodeBlame:
     corrected_output: Optional[dict]        # representative trial (-> replay_results)
     outcome_after_intervention: Optional[bool]
     model_used: Optional[str]
+    replayed_final_output: Optional[dict] = None  # counterfactual final answer (representative trial)
     errors: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -486,6 +490,7 @@ def score_trace(
             corrected_output=rep.corrected_output if rep else None,
             outcome_after_intervention=(rep.status in (FIXED, STILL_CORRECT)) if rep else None,
             model_used=rep.model_used if rep else None,
+            replayed_final_output=rep.final_output if rep else None,
             errors=[t.error for t in ev.trials if t.error],
         ))
 
