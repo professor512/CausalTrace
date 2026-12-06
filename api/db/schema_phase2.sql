@@ -4,6 +4,9 @@
 -- EXISTS everywhere, and the runs -> test_cases FK is added only if absent.
 --   * test_cases: query + pipeline_kwargs added vs Data Model §3 (finding F6)
 --   * replay_results: one row per (run, node) intervention (Data Model §8)
+--   * replay_batches (CT-2.4.2): one row per replay call: run-level verdict,
+--     root causes, corrector and the full BlameReport; replay_results rows
+--     reference it via (run_id, replay_batch_id)
 
 BEGIN;
 
@@ -49,5 +52,41 @@ CREATE TABLE IF NOT EXISTS replay_results (
 );
 CREATE INDEX IF NOT EXISTS idx_replay_run_batch ON replay_results (run_id, replay_batch_id);
 CREATE INDEX IF NOT EXISTS idx_replay_node      ON replay_results (node_id);
+
+-- CT-2.4.2: one row per replay (POST /runs/{id}/replay or scripts/replay_run.py)
+CREATE TABLE IF NOT EXISTS replay_batches (
+    replay_batch_id    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id             UUID NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+    test_case_id       UUID REFERENCES test_cases (test_case_id),
+    corrector          TEXT NOT NULL CHECK (corrector IN ('reference', 'llm', 'manual')),
+    model_used         TEXT,
+    trials_per_node    INTEGER NOT NULL CHECK (trials_per_node >= 1),
+    verdict            TEXT NOT NULL CHECK (verdict IN
+                       ('not_failed', 'root_cause', 'joint_cause', 'unattributed', 'inconclusive')),
+    original_correct   BOOLEAN NOT NULL,
+    primary_root_cause TEXT CHECK (primary_root_cause IS NULL OR primary_root_cause IN
+                       ('planner','retriever','tool_caller','critic','executor')),
+    root_causes        JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(root_causes) = 'array'),
+    report             JSONB NOT NULL,
+    created_by         TEXT NOT NULL DEFAULT 'unknown',
+    started_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at       TIMESTAMPTZ,
+    duration_ms        INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+    UNIQUE (run_id, replay_batch_id),
+    CHECK ((verdict IN ('root_cause', 'joint_cause')) = (primary_root_cause IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_replay_batches_run ON replay_batches (run_id, started_at DESC);
+
+-- Every replay_results row belongs to a batch of the SAME run. NOT VALID:
+-- enforced for new rows without failing on any pre-existing orphan rows.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'replay_results_batch_fk') THEN
+        ALTER TABLE replay_results ADD CONSTRAINT replay_results_batch_fk
+            FOREIGN KEY (run_id, replay_batch_id)
+            REFERENCES replay_batches (run_id, replay_batch_id) ON DELETE CASCADE NOT VALID;
+    END IF;
+END
+$$;
 
 COMMIT;

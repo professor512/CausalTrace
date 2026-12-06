@@ -265,12 +265,12 @@ section's.
   Status: Done | Owner: | Notes: verdicts root_cause / joint_cause / unattributed / inconclusive / not_failed; ties -> upstream_first; joint fallback = progressive repair + leave-one-out (MULTI_FAULT_CASES two-fault case -> 50/50)
 
 ### 2.4 CLI / Dev Tooling
-- [ ] `CT-2.4.1` Build a CLI command to manually trigger a replay on a given run_id and print blame scores
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.4.2` Store replay results (per-node blame scores, corrected outputs) back to Postgres, linked to the original run
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.4.3` `POST /runs/{id}/replay` API endpoint wrapping the CLI logic
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-2.4.1` Build a CLI command to manually trigger a replay on a given run_id and print blame scores
+  Status: Done | Owner: | Notes: scripts/replay_run.py — <run_id> | --new-run CASE | --list | --show; reference/llm corrector, --trials, --rpm, --no-save, --json; table via causal_engine/report_format.py
+- [x] `CT-2.4.2` Store replay results (per-node blame scores, corrected outputs) back to Postgres, linked to the original run
+  Status: Done | Owner: | Notes: api/db/replay_store.py — new replay_batches table (verdict, root causes, corrector, full report JSON) + replay_results row per tested node; composite FK (run_id, replay_batch_id); docs/CausalTrace_Replay_CLI_and_API.md §3
+- [x] `CT-2.4.3` `POST /runs/{id}/replay` API endpoint wrapping the CLI logic
+  Status: Done | Owner: | Notes: shared api/replay_service.replay_run(); plus GET /runs/{id}/replays and /replays/{batch_id}; synchronous (LLM runs take minutes)
 
 ### 2.5 Phase 2 Wrap-up
 - [ ] `CT-2.5.1` 🧪 Run full blame-scoring pipeline across all 4 injected-failure scenarios + all golden test cases (no false positives on correct runs)

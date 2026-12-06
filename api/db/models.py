@@ -54,6 +54,8 @@ AGENT_ROLES = ("planner", "retriever", "tool_caller", "critic", "executor")
 EDGE_TYPES = ("sequential", "branch", "parallel")
 TEST_CASE_CATEGORIES = ("golden", "injected_failure")
 CORRECTNESS_CHECK_TYPES = ("exact_match", "schema_valid", "contains_keyword", "custom_fn")
+CORRECTORS = ("reference", "llm", "manual")
+VERDICTS = ("not_failed", "root_cause", "joint_cause", "unattributed", "inconclusive")
 
 
 def _in(column: str, values) -> str:
@@ -249,7 +251,67 @@ class ReplayResult(Base):
         ForeignKeyConstraint(
             ["run_id", "node_id"], ["nodes.run_id", "nodes.node_id"], ondelete="CASCADE"
         ),
+        # CT-2.4.2: the batch must belong to the same run
+        ForeignKeyConstraint(
+            ["run_id", "replay_batch_id"],
+            ["replay_batches.run_id", "replay_batches.replay_batch_id"],
+            ondelete="CASCADE",
+            name="replay_results_batch_fk",
+        ),
         UniqueConstraint("replay_batch_id", "node_id"),
         Index("idx_replay_run_batch", "run_id", "replay_batch_id"),
         Index("idx_replay_node", "node_id"),
+    )
+
+class ReplayBatch(Base):
+    """One replay call over a run: verdict + full blame report (CT-2.4.2)."""
+
+    __tablename__ = "replay_batches"
+
+    replay_batch_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    run_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("runs.run_id", ondelete="CASCADE"), nullable=False
+    )
+    test_case_id: Mapped[Optional[str]] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("test_cases.test_case_id")
+    )
+    corrector: Mapped[str] = mapped_column(Text, nullable=False)
+    model_used: Mapped[Optional[str]] = mapped_column(Text)
+    trials_per_node: Mapped[int] = mapped_column(Integer, nullable=False)
+    verdict: Mapped[str] = mapped_column(Text, nullable=False)
+    original_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    primary_root_cause: Mapped[Optional[str]] = mapped_column(Text)
+    root_causes: Mapped[list] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False, server_default="unknown")
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[Optional[int]] = mapped_column(Integer)
+
+    __table_args__ = (
+        CheckConstraint(_in("corrector", CORRECTORS), name="replay_batches_corrector_check"),
+        CheckConstraint("trials_per_node >= 1", name="replay_batches_trials_per_node_check"),
+        CheckConstraint(_in("verdict", VERDICTS), name="replay_batches_verdict_check"),
+        CheckConstraint(
+            f"primary_root_cause IS NULL OR {_in('primary_root_cause', AGENT_ROLES)}",
+            name="replay_batches_primary_root_cause_check",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(root_causes) = 'array'", name="replay_batches_root_causes_check"
+        ),
+        CheckConstraint(
+            "duration_ms IS NULL OR duration_ms >= 0", name="replay_batches_duration_ms_check"
+        ),
+        CheckConstraint(
+            "(verdict IN ('root_cause', 'joint_cause')) = (primary_root_cause IS NOT NULL)",
+            name="replay_batches_check",
+        ),
+        UniqueConstraint("run_id", "replay_batch_id"),
+        Index("idx_replay_batches_run", "run_id", "started_at"),  # schema orders started_at DESC
     )

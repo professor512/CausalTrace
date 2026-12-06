@@ -149,6 +149,8 @@ Used by `TestCase.failure_type` and `ClassificationResult.predicted_failure_type
 
 **Indices:** index on `(run_id, replay_batch_id)` for "all blame scores from this replay," and on `node_id` for `CT-2.3.4`'s validation queries.
 
+**CT-2.4.2 additions:** `replay_batch_id` is now a real entity, `ReplayBatch` (table `replay_batches`): one row per replay call, holding the run-level `verdict`, `primary_root_cause`, `root_causes`, `corrector`, `model_used`, `trials_per_node`, `original_correct`, the full blame `report` (JSON) and timing. `replay_results (run_id, replay_batch_id)` references it, so a result row can't belong to another run's batch. `blame_score` is the CT-2.3.2 normalised probability of sufficiency. A node whose correction failed on every trial has no `replay_results` row (it was never tested); its errors are in `report.nodes[]`. See `CausalTrace_Replay_CLI_and_API.md` §3.
+
 ---
 
 ## 9. Entity: `ClassificationResult`

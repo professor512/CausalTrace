@@ -1,15 +1,27 @@
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from api.auth import require_api_key
 from api.db.models import Run, TestCase
 from api.db.persistence import RunNotFoundError, load_trace_dict, save_trace
+from api.db.replay_store import ReplayBatchNotFoundError, list_replay_batches, load_replay_batch
 from api.deps import get_session
-from api.schemas import FailureTypeFilter, RunCreate, RunDetail, RunList, RunStatus, RunSummary
+from api.replay_service import ReplayRequestError, replay_run
+from api.schemas import (
+    FailureTypeFilter,
+    ReplayBatchDetail,
+    ReplayBatchList,
+    ReplayCreate,
+    RunCreate,
+    RunDetail,
+    RunList,
+    RunStatus,
+    RunSummary,
+)
 from api.services import LLMUnavailableError, execute_run
 from causal_engine.correctness import check_correctness
 
@@ -111,3 +123,56 @@ def get_run(run_id: UUID, session: Session = Depends(get_session)):
         return _detail(session, str(run_id))
     except RunNotFoundError as exc:
         raise HTTPException(404, f"no run with run_id {run_id}") from exc
+
+# ---------------------------------------------------------------------
+# CT-2.4.3 — counterfactual replay + blame scores
+# ---------------------------------------------------------------------
+@router.post("/{run_id}/replay", response_model=ReplayBatchDetail, status_code=201)
+def replay(
+    run_id: UUID,
+    body: Optional[ReplayCreate] = Body(default=None),
+    session: Session = Depends(get_session),
+    client_name: str = Depends(require_api_key),
+):
+    """Correct every node one at a time, replay downstream in the
+    side-effect sandbox, score blame, and store the batch (CT-2.4.2).
+    Synchronous: with the LLM corrector this can take minutes."""
+    body = body or ReplayCreate()
+    try:
+        outcome = replay_run(
+            session, str(run_id),
+            corrector=body.corrector, trials=body.trials, test_case_name=body.test_case_name,
+            joint_fallback=body.joint_fallback, created_by=client_name,
+        )
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    except ReplayRequestError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except LLMUnavailableError as exc:
+        raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+    session.commit()
+    return load_replay_batch(session, str(run_id), outcome.replay_batch_id)
+
+
+@router.get("/{run_id}/replays", response_model=ReplayBatchList)
+def list_replays(
+    run_id: UUID,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_session),
+):
+    """Every stored replay of this run, newest first."""
+    try:
+        items, total = list_replay_batches(session, str(run_id), limit=limit, offset=offset)
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    return ReplayBatchList(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/{run_id}/replays/{replay_batch_id}", response_model=ReplayBatchDetail)
+def get_replay(run_id: UUID, replay_batch_id: UUID, session: Session = Depends(get_session)):
+    """One stored replay: verdict + per-node blame scores."""
+    try:
+        return load_replay_batch(session, str(run_id), str(replay_batch_id))
+    except ReplayBatchNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
