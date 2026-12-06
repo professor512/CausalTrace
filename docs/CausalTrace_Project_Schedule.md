@@ -27,8 +27,8 @@
 |---|---|---|---|---|
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
-| Phase 2 | Causal / counterfactual replay engine | M3–M4 | In Progress | 25% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | Not Started | 0% |
+| Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 26% (3.1 done: 7/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -285,20 +285,20 @@ section's.
 ## PHASE 3 — Failure Classifier, Explanation Generator, Dashboard v1 (Months 5–6)
 
 ### 3.1 Failure Classifier
-- [ ] `CT-3.1.1` Define failure-type taxonomy (hallucinated tool arg, schema mismatch, stale retrieval, context truncation, + "other")
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.2` Generate/label a training dataset (synthetic runs with known failure types, expand beyond the original 4 scenarios)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.3` Feature engineering: what per-node features feed the classifier (blame score, output diff features, node type, etc.)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.4` Train baseline classifier (gradient boosting / lightgbm)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.5` 🧪 Evaluate accuracy/F1 per failure class, identify weakest class
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.6` (Optional/stretch) Try a small GNN variant, compare against gradient boosting baseline
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.1.7` Integrate classifier into the replay pipeline (tag each node with predicted failure type)
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.1.1` Define failure-type taxonomy (hallucinated tool arg, schema mismatch, stale retrieval, context truncation, + "other")
+  Status: Done | Owner: | Notes: classifier/taxonomy.py — labelling rule + precedence (stale → schema → hallucinated → truncation → other), signature, nearest-neighbour note per label; SQL CHECKs/ORM/API kept in lockstep by test; docs/CausalTrace_Failure_Classifier.md §2
+- [x] `CT-3.1.2` Generate/label a training dataset (synthetic runs with known failure types, expand beyond the original 4 scenarios)
+  Status: Done | Owner: | Notes: new hooks planner.force_query_type, executor.force_decision/drop_context_fields; classifier/scenarios.py grid (81 base queries × single faults, independent oracle) → 1,056 labelled failed runs, all 5 classes, 0 misattributed; data/failure_classifier/dataset_v1.csv + card; oracle found a retriever tie bug (8 queries excluded)
+- [x] `CT-3.1.3` Feature engineering: what per-node features feed the classifier (blame score, output diff features, node type, etc.)
+  Status: Done | Owner: | Notes: classifier/features.py — 84 features from trace + BlameReport only (role, causal, output diff incl. JSON-type changes, counterfactual final diff, output/IO consistency); hooks stripped first (tested); deterministic
+- [x] `CT-3.1.4` Train baseline classifier (gradient boosting / lightgbm)
+  Status: Done | Owner: | Notes: classifier/model.py — sklearn HistGradientBoosting (LightGBM-style histogram GBDT, class-balanced, deterministic); optional lightgbm backend; shipped model excludes seed groups; scripts/train_failure_classifier.py; scikit-learn==1.9.1 pinned
+- [x] `CT-3.1.5` 🧪 Evaluate accuracy/F1 per failure class, identify weakest class
+  Status: Done | Owner: | Notes: grouped 5-fold CV macro-F1 1.000 (role-only baseline 0.706), seed holdout 4/4; leave-one-fault-out exposes mechanism overfitting; weakest = context_truncation (0.00 held-out recall, GBM and GNN); docs/results/failure_classifier_v1.md
+- [x] `CT-3.1.6` (Optional/stretch) Try a small GNN variant, compare against gradient boosting baseline
+  Status: Done | Owner: | Notes: classifier/gnn.py SGC (2-hop propagation over the execution DAG + logistic regression, no torch); ties GBM in CV, better held-out `other` recall (0.63 vs 0.00); GBM stays primary
+- [x] `CT-3.1.7` Integrate classifier into the replay pipeline (tag each node with predicted failure type)
+  Status: Done | Owner: | Notes: replay_service tags blamed nodes (best-effort) → new classification_results table (schema_phase3.sql; type, confidence, probabilities, features snapshot, model version; FK to replay batch); API/CLI fields + classify flag; Docker keeps the dataset
 
 ### 3.2 Explanation Generator
 - [ ] `CT-3.2.1` Design prompt template that takes ONLY causal-test outputs (blame scores, before/after outcome, failure type) as input — no raw logs

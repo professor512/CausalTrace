@@ -2,8 +2,9 @@
 CT-2.4.1 — replay a stored run and print its blame scores.
 
 Loads the run from Postgres, corrects every agent one at a time, replays
-downstream in the side-effect sandbox (CT-2.2), scores blame (CT-2.3), and
-stores the result as a replay batch (CT-2.4.2) unless --no-save.
+downstream in the side-effect sandbox (CT-2.2), scores blame (CT-2.3), tags
+blamed agents with a predicted failure type (CT-3.1.7) unless --no-classify,
+and stores the result as a replay batch (CT-2.4.2) unless --no-save.
 
 Needs Postgres (DATABASE_URL in .env; `docker compose up -d postgres`).
 The reference corrector needs no API key; --corrector llm needs GEMINI_API_KEY.
@@ -94,6 +95,7 @@ def main() -> int:
     p.add_argument("--test-case", help="correctness definition for a run created without one")
     p.add_argument("--no-joint", action="store_true", help="disable the multi-fault joint fallback")
     p.add_argument("--no-save", action="store_true", help="print only; do not store the replay batch")
+    p.add_argument("--no-classify", action="store_true", help="skip CT-3.1.7 failure-type tagging")
     p.add_argument("--json", action="store_true", help="print JSON instead of the table")
     p.add_argument("--new-run", metavar="CASE", help="run this seed test case, store it, then replay it")
     p.add_argument("--list", action="store_true", help="list recent runs")
@@ -126,7 +128,7 @@ def main() -> int:
                 session, run_id,
                 corrector=args.corrector, trials=args.trials, test_case_name=args.test_case,
                 joint_fallback=not args.no_joint, rpm=args.rpm, save=not args.no_save,
-                created_by="cli",
+                created_by="cli", classify=not args.no_classify,
             )
             report = outcome.report.to_dict()
             report["test_case_name"] = outcome.test_case_name
@@ -135,6 +137,8 @@ def main() -> int:
                 print(json.dumps(report, indent=2, default=str))
             else:
                 print(format_blame_report(report))
+                if outcome.classification_error:
+                    print(f"\nFailure classification skipped: {outcome.classification_error}")
                 if outcome.replay_batch_id:
                     print(f"\nStored as replay batch {outcome.replay_batch_id}  "
                           f"(GET /runs/{run_id}/replays/{outcome.replay_batch_id})")

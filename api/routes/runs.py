@@ -135,14 +135,15 @@ def replay(
     client_name: str = Depends(require_api_key),
 ):
     """Correct every node one at a time, replay downstream in the
-    side-effect sandbox, score blame, and store the batch (CT-2.4.2).
+    side-effect sandbox, score blame, tag blamed nodes with a predicted
+    failure type (CT-3.1.7, unless classify=false), and store the batch (CT-2.4.2).
     Synchronous: with the LLM corrector this can take minutes."""
     body = body or ReplayCreate()
     try:
         outcome = replay_run(
             session, str(run_id),
             corrector=body.corrector, trials=body.trials, test_case_name=body.test_case_name,
-            joint_fallback=body.joint_fallback, created_by=client_name,
+            joint_fallback=body.joint_fallback, created_by=client_name, classify=body.classify,
         )
     except RunNotFoundError as exc:
         raise HTTPException(404, f"no run with run_id {run_id}") from exc

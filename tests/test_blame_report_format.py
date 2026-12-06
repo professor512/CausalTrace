@@ -78,7 +78,8 @@ def test_table_accepts_dicts_and_shows_batch_and_errors():
 # ---------------------------------------------------------------------
 def test_replay_request_defaults_and_validation():
     assert ReplayCreate().model_dump() == {
-        "corrector": "reference", "trials": 1, "test_case_name": None, "joint_fallback": True}
+        "corrector": "reference", "trials": 1, "test_case_name": None, "joint_fallback": True,
+        "classify": True}  # CT-3.1.7
     assert ReplayCreate(corrector="llm", trials=5).trials == 5
     for bad in ({"trials": 0}, {"trials": 6}, {"corrector": "manual"}, {"unknown": 1},
                 {"test_case_name": "   "}):

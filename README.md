@@ -117,7 +117,7 @@ the right environment automatically.
 ### Files
 | File | Purpose |
 |---|---|
-| `requirements.txt` | Pinned runtime deps (fastapi, langchain, networkx, sqlalchemy, psycopg2-binary, pydantic, python-dotenv, uvicorn) |
+| `requirements.txt` | Pinned runtime deps (fastapi, langchain, networkx, sqlalchemy, psycopg2-binary, pydantic, python-dotenv, uvicorn, scikit-learn for the failure classifier) |
 | `requirements-dev.txt` | Adds pytest, pytest-cov, pytest-asyncio, ruff, httpx — testing/lint only |
 | `setup_env.sh` | One-command bootstrap (macOS/Linux) |
 | `setup_env.ps1` | PowerShell bootstrap — may be blocked by execution policy on some machines; the manual commands above are the reliable fallback |

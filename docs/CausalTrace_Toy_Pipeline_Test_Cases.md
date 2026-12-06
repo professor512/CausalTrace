@@ -107,5 +107,5 @@ Mapping back to `CausalTrace_Data_Model.md` §12: all 9 cases above land on one 
 ## 6. Open Items
 
 - [x] ~~Team sign-off on the proposed domain (§1)~~ **Resolved.** Domain finalized as of this doc closing `CT-0.4.4`.
-- [ ] Decide whether `planner`/`executor` need a dedicated failure scenario in the seed set or can wait for Phase 4 (§4). *(Not a blocker for `CT-0.4.4`/`CT-0.4.3` closure — genuinely a Phase 4 dataset-expansion question.)*
+- [ ] Decide whether `planner`/`executor` need a dedicated failure scenario in the seed set or can wait for Phase 4 (§4). *(Not a blocker for `CT-0.4.4`/`CT-0.4.3` closure — genuinely a Phase 4 dataset-expansion question.)* **Partly addressed by `CT-3.1.2`:** new hooks `planner.force_query_type`, `executor.force_decision` and `executor.drop_context_fields` give planner and executor failures (labels `other` / `context_truncation`) in the classifier's synthetic dataset (`CausalTrace_Failure_Classifier.md` §3). The 9 seed cases are unchanged; promoting one of these to a seed case is still open.
 - [ ] Fixture data (order table, policy snippets, mock tool schemas) needs to actually be written as code/data files once `CT-1.1.1`–`CT-1.1.5` begin — this doc defines behavior, not the literal fixture files.

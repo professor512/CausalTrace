@@ -64,3 +64,6 @@ data/generated/
 # --- Misc ---
 .tmp/
 *.bak
+
+# --- Failure classifier (CT-3.1.4): local model artifacts, retrained on demand ---
+classifier/artifacts/

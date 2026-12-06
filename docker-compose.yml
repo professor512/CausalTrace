@@ -55,6 +55,8 @@ services:
       - ./agents:/app/agents
       - ./instrumentation:/app/instrumentation
       - ./causal_engine:/app/causal_engine
+      - ./classifier:/app/classifier
+      - ./data/failure_classifier:/app/data/failure_classifier
     depends_on:
       postgres:
         condition: service_healthy
