@@ -1,16 +1,50 @@
-# React + Vite
+# CausalTrace dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite front end for CausalTrace. Design notes: [`docs/CausalTrace_Dashboard.md`](../docs/CausalTrace_Dashboard.md).
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+# 1. the API on http://localhost:8000 (repo root), either
+docker compose up -d                     # postgres + api
+# or, with your venv: docker compose up -d postgres && uvicorn api.main:app --reload
 
-## React Compiler
+# 2. the dashboard
+cd dashboard
+npm install
+cp .env.example .env.local               # VITE_API_KEY = a key from API_KEYS in the root .env
+                                         # (root .env.example: dev:dev-secret-change-me -> dev-secret-change-me)
+npm run dev                              # http://localhost:5173
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The dev server proxies `/api/*` to `http://localhost:8000` (strip `/api`), so
+the browser talks to one origin and the API needs no CORS setup. To point the
+proxy elsewhere, set `VITE_API_PROXY_TARGET` in `.env.local`.
 
-## Expanding the ESLint configuration
+`VITE_*` values are compiled into the browser bundle: fine for this local
+tool, but don't deploy a build that contains a real key.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Scripts
+
+| | |
+|---|---|
+| `npm run dev` | dev server with hot reload |
+| `npm run build` | production build to `dist/` |
+| `npm run lint` | ESLint (core + react-hooks + react-refresh) |
+| `npm test` | unit tests: every `src/**/*.test.js`, Node's built-in runner |
+
+## Layout
+
+```
+src/
+  main.jsx            entry: tokens.css + base.css, <ApiProvider>, <App>
+  App.jsx             picks the page for the current URL
+  routes.js           route table + path builders (paths.run(id))
+  router/             dependency-free router: match.js (pure), history.js (useLocation, navigate), Link.jsx
+  api/                client.js (axios, one method per endpoint, ApiError), config.js,
+                      ApiProvider.jsx + context.js (useApi), useRequest.js (fetch hook)
+  theme/              tokens.css (CSS variables), tokens.js (same values for D3), base.css
+  components/         AppShell, ApiStatus, Card, Pill, BlameLegend, States (Loading, ErrorState)
+  pages/              RunListPage (/), RunDetailPage (/runs/:runId), NotFoundPage
+  lib/format.js       durations, timestamps, ids, status labels
+```
