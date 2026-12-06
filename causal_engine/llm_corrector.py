@@ -38,7 +38,9 @@ What the LLM is shown — and deliberately NOT shown:
 from __future__ import annotations
 
 import json
+import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -58,6 +60,26 @@ from causal_engine.intervention import (  # noqa: E402
 from causal_engine.sandbox import ReplaySandbox, UnregisteredToolError  # noqa: E402
 
 DEFAULT_MAX_ATTEMPTS = 3
+DEFAULT_MAX_RATE_LIMIT_WAITS = 5
+DEFAULT_RATE_LIMIT_WAIT_S = 30.0
+_RETRY_IN = re.compile(r"retry in ([0-9.]+)\s*s", re.IGNORECASE)
+_RETRY_DELAY = re.compile(r"retryDelay['\"]?\s*:\s*['\"]?([0-9.]+)s")
+
+
+def rate_limit_delay(exc: BaseException) -> Optional[float]:
+    """Seconds to wait if `exc` is a provider rate-limit error (HTTP 429 /
+    RESOURCE_EXHAUSTED), using the server's own retry hint when present;
+    None for any other error."""
+    text = str(exc)
+    if "429" not in text and "RESOURCE_EXHAUSTED" not in text:
+        return None
+    m = _RETRY_IN.search(text) or _RETRY_DELAY.search(text)
+    return float(m.group(1)) if m else DEFAULT_RATE_LIMIT_WAIT_S
+
+
+def _short(exc: BaseException, limit: int = 200) -> str:
+    text = repr(exc)
+    return text if len(text) <= limit else text[:limit] + "..."
 
 
 def _resolve_model_name() -> str:
@@ -267,6 +289,13 @@ class LLMCorrector:
     `llm_client` is a google-genai `Client` (or any object exposing
     `.models.generate_content(model=, contents=, config=)` returning an
     object with `.text`) — tests pass a fake.
+
+    Rate limits: a 429 / RESOURCE_EXHAUSTED error does not use up one of
+    `max_attempts`. The corrector sleeps for the server's retry hint and
+    tries again, up to `max_rate_limit_waits` times per correction.
+    `min_interval_s` additionally paces calls from this corrector instance
+    (e.g. 60/14 for a 15-requests-per-minute free tier), so limits are
+    rarely hit in the first place.
     """
 
     llm_client: Any
@@ -274,7 +303,20 @@ class LLMCorrector:
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     # None (default): a ReplaySandbox seeded from the trace being corrected.
     tool_executor: Optional[Callable[[str, dict], tuple]] = None
+    min_interval_s: float = 0.0
+    max_rate_limit_waits: int = DEFAULT_MAX_RATE_LIMIT_WAITS
+    sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
+    clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     strategy: str = field(default="llm", init=False)
+    rate_limit_waits: int = field(default=0, init=False)  # total, for reporting
+    _last_call: Optional[float] = field(default=None, init=False, repr=False)
+
+    def _pace(self) -> None:
+        if self.min_interval_s > 0 and self._last_call is not None:
+            remaining = self.min_interval_s - (self.clock() - self._last_call)
+            if remaining > 0:
+                self.sleep(remaining)
+        self._last_call = self.clock()
 
     def correct(self, node: dict, trace: TraceLike = None) -> Intervention:
         if self.llm_client is None:
@@ -292,7 +334,10 @@ class LLMCorrector:
         sandbox = ReplaySandbox.from_trace(trace)
         tool_executor = self.tool_executor or sandbox.execute_safe
 
-        for attempt in range(1, self.max_attempts + 1):
+        attempt, waits = 0, 0
+        while attempt < self.max_attempts:
+            attempt += 1
+            self._pace()
             try:
                 response = self.llm_client.models.generate_content(
                     model=model,
@@ -300,7 +345,14 @@ class LLMCorrector:
                     config={"response_mime_type": "application/json"},
                 )
             except Exception as exc:  # noqa: BLE001 — provider errors count as a failed attempt
-                errors.append(f"attempt {attempt}: LLM call failed: {exc!r}")
+                delay = rate_limit_delay(exc)
+                if delay is not None and waits < self.max_rate_limit_waits:
+                    waits += 1
+                    self.rate_limit_waits += 1
+                    attempt -= 1  # a rate limit is not the model's fault: retry the same attempt
+                    self.sleep(delay + 1.0)
+                    continue
+                errors.append(f"attempt {attempt}: LLM call failed: {_short(exc)}")
                 continue
             usage = _add_usage(usage, _usage(response))
 
