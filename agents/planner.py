@@ -98,21 +98,24 @@ def _classify(query: str, has_order_id: bool) -> QueryType:
     return QueryType.UNKNOWN
 
 
+def _lookup_flags(query_type: QueryType, has_order_id: bool) -> tuple[bool, bool]:
+    """(needs_order_lookup, needs_policy_lookup) for a query type."""
+    if query_type == QueryType.ORDER_STATUS:
+        return True, False
+    if query_type == QueryType.RETURN_ELIGIBILITY:
+        return True, True
+    if query_type == QueryType.POLICY_QUESTION:
+        return False, True
+    if query_type == QueryType.REFUND:
+        return True, False
+    return has_order_id, True
+
+
 def rule_based_plan(query: str) -> PlannerOutput:
     order_id = _extract_order_id(query)
     has_order_id = order_id is not None
     query_type = _classify(query, has_order_id)
-
-    if query_type == QueryType.ORDER_STATUS:
-        needs_order_lookup, needs_policy_lookup = True, False
-    elif query_type == QueryType.RETURN_ELIGIBILITY:
-        needs_order_lookup, needs_policy_lookup = True, True
-    elif query_type == QueryType.POLICY_QUESTION:
-        needs_order_lookup, needs_policy_lookup = False, True
-    elif query_type == QueryType.REFUND:
-        needs_order_lookup, needs_policy_lookup = True, False
-    else:
-        needs_order_lookup, needs_policy_lookup = has_order_id, True
+    needs_order_lookup, needs_policy_lookup = _lookup_flags(query_type, has_order_id)
 
     return PlannerOutput(
         query_type=query_type,
@@ -242,9 +245,27 @@ def plan(query: str, llm_client=None) -> PlannerOutput:
 # calls this decorated `planner_agent` only for the deterministic path —
 # see agents/pipeline.py's `run_pipeline`.
 # --------------------------------------------------------------------------
+def force_query_type(result: PlannerOutput, query_type: str) -> PlannerOutput:
+    """CT-3.1.2 fault hook: the planner misroutes the query. The forced type
+    is applied consistently (lookup flags follow it), as a real misrouting
+    planner would; the extracted order_id is kept."""
+    qt = QueryType(query_type)
+    needs_order_lookup, needs_policy_lookup = _lookup_flags(qt, result.order_id is not None)
+    return PlannerOutput(
+        query_type=qt,
+        needs_order_lookup=needs_order_lookup,
+        needs_policy_lookup=needs_policy_lookup,
+        order_id=result.order_id,
+        raw_query=result.raw_query,
+    )
+
+
 @instrument(AGENT_ROLE, PLANNER_OUTPUT_SCHEMA)
 def planner_agent(input_data: dict, llm_client=None) -> dict:
     query = input_data["query"]
+    forced = input_data.get("force_query_type")  # CT-3.1.2 injection hook
+    if forced is not None:  # like force_policy_id: always the deterministic path
+        return force_query_type(rule_based_plan(query), forced).to_dict()
     result = plan(query, llm_client=llm_client)
     return result.to_dict()
 

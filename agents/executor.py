@@ -285,6 +285,23 @@ def _resolve_model_name() -> str:
         return "gemini-3.5-flash-lite"
 
 
+def apply_executor_hooks(input_data: dict) -> dict:
+    """CT-3.1.2 fault hooks, applied to the executor's *view* of its input
+    (the recorded input keeps everything, like the critic's truncate_fields):
+
+      drop_context_fields  these input keys never reach the executor
+                           (context truncation at the executor)
+      force_decision       render this decision instead of the critic's
+                           (an `other` failure: decision-handling bug)
+    """
+    view = dict(input_data)
+    for key in input_data.get("drop_context_fields") or ():
+        view[key] = None
+    if input_data.get("force_decision") is not None:
+        view["decision"] = input_data["force_decision"]
+    return view
+
+
 def build_response(
     query_type: str,
     decision: Optional[str],
@@ -331,6 +348,7 @@ def build_response(
 # --------------------------------------------------------------------------
 @instrument(AGENT_ROLE, EXECUTOR_OUTPUT_SCHEMA)
 def executor_agent(input_data: dict, llm_client=None) -> dict:
+    input_data = apply_executor_hooks(input_data)
     query_type = input_data.get("query_type", "unknown")
     decision = input_data.get("decision")
     reasoning = input_data.get("reasoning")
@@ -367,6 +385,7 @@ def executor_agent(input_data: dict, llm_client=None) -> dict:
 def executor_agent_with_usage(
     input_data: dict, llm_client=None
 ) -> tuple[dict, Optional[dict], Optional[str]]:
+    input_data = apply_executor_hooks(input_data)
     query_type = input_data.get("query_type", "unknown")
     decision = input_data.get("decision")
     reasoning = input_data.get("reasoning")

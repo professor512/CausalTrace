@@ -244,8 +244,10 @@ def replay_from(
                 hooks["critic"].get("truncate_fields"),
             )
         else:  # executor
+            h = hooks["executor"]
             input_data = build_executor_input(
-                planner_out, outs["retriever"], outs["tool_caller"], outs["critic"]
+                planner_out, outs["retriever"], outs["tool_caller"], outs["critic"],
+                h.get("force_decision"), h.get("drop_context_fields"),
             )
 
         outs[role] = call(role, input_data)

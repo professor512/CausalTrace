@@ -46,6 +46,7 @@ from tool_caller import tool_caller_agent
 from stage_inputs import (
     build_critic_input,
     build_executor_input,
+    build_planner_input,
     build_retriever_input,
     build_tool_caller_input,
     retriever_runs,
@@ -132,30 +133,35 @@ def run_pipeline(
     force_amount: Optional[Any] = None,
     force_policy_id: Optional[str] = None,
     truncate_fields: Optional[list[str]] = None,
+    force_query_type: Optional[str] = None,
+    force_decision: Optional[str] = None,
+    drop_context_fields: Optional[list[str]] = None,
 ) -> PipelineRun:
     run = PipelineRun(raw_query=query)
     idx = 0
     trace = get_active_trace()  # CT-1.2.4: None unless a `with active_trace(...)` is open
 
-    # 1. planner
-    if llm_client is not None:
+    # 1. planner — force_query_type (CT-3.1.2) is recorded in the planner's
+    # input and, like force_policy_id, always takes the deterministic branch.
+    planner_input = build_planner_input(query, force_query_type)
+    if llm_client is not None and force_query_type is None:
         def _planner_llm_fn():
             result, token_usage, model_used = llm_based_plan_with_usage(query, llm_client)
             return result.to_dict(), token_usage, model_used
 
         planner_out, planner_token_usage, planner_model_used = _capture_llm_stage(
-            trace, "planner", {"query": query}, PLANNER_OUTPUT_SCHEMA, _planner_llm_fn
+            trace, "planner", planner_input, PLANNER_OUTPUT_SCHEMA, _planner_llm_fn
         )
     else:
         # planner_agent is @instrument-decorated — self-records if a trace is active.
-        planner_out = planner_agent({"query": query}, llm_client=None)
+        planner_out = planner_agent(planner_input, llm_client=None)
         planner_token_usage, planner_model_used = None, None
 
     run.steps.append(
         Step(
             "planner",
             idx,
-            {"query": query},
+            planner_input,
             planner_out,
             token_usage=planner_token_usage,
             model_used=planner_model_used,
@@ -236,8 +242,10 @@ def run_pipeline(
     idx += 1
 
     # 5. executor
-    executor_input = build_executor_input(planner_out, retriever_out, tool_out, critic_out)
-    
+    executor_input = build_executor_input(
+        planner_out, retriever_out, tool_out, critic_out, force_decision, drop_context_fields
+    )
+
     if llm_client is not None:
         def _executor_llm_fn():
             return executor_agent_with_usage(executor_input, llm_client=llm_client)
