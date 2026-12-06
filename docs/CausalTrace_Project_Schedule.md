@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 41% (3.1 done, 3.2: 4/5 + 3.2.4 in progress: 11/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 52% (3.1 done, 3.2: 4/5 + 3.2.4 in progress, 3.3 done: 14/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -313,12 +313,12 @@ section's.
   Status: Done | Owner: | Notes: + GET /runs/{id}/explanations[/{id}]; explanations table (schema_phase3.sql, FK to replay batch); api/explain_service.py; scripts/explain_run.py (incl. offline --case); 404/409/422/503 handling
 
 ### 3.3 Dashboard Scaffold
-- [ ] `CT-3.3.1` React app setup, routing (`/`, `/runs/:id`)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.3.2` Base layout, design tokens (colors incl. red/gray blame scale, green/red success/danger), typography
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.3.3` API client layer (axios) wired to backend endpoints
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.3.1` React app setup, routing (`/`, `/runs/:id`)
+  Status: Done | Owner: | Notes: Vite template removed; dependency-free router (src/router: pure match.js + useLocation/navigate + Link; lockfile unchanged); pages for / and /runs/:runId + not-found; Vite /api proxy; `npm test` (node --test); docs/CausalTrace_Dashboard.md
+- [x] `CT-3.3.2` Base layout, design tokens (colors incl. red/gray blame scale, green/red success/danger), typography
+  Status: Done | Owner: | Notes: theme/tokens.css + tokens.js (tested in sync): gray + validated one-hue red blame ramp (quantised), reserved status colors always with icon+label, all text >= 4.5:1 (tested); type/spacing scales; AppShell, Card, Pill, BlameLegend, Loading/ErrorState, ApiStatus
+- [x] `CT-3.3.3` API client layer (axios) wired to backend endpoints
+  Status: Done | Owner: | Notes: api/client.js — all 10 endpoints, X-API-Key, long timeouts for replay/explain, ApiError kinds + hints (422 flattened); ApiProvider/useApi, useRequest (abort, reload, keeps data); config via VITE_API_KEY / proxy
 
 ### 3.4 Screen 1 — Trace List
 - [ ] `CT-3.4.1` Table of all runs: status, timestamp, duration

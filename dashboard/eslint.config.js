@@ -18,4 +18,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // Node-side files: tooling and unit tests (node --test)
+    files: ['vite.config.js', 'scripts/**/*.{js,mjs}', 'src/**/*.test.js'],
+    languageOptions: { globals: { ...globals.node } },
+  },
 ])
