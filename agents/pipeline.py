@@ -44,7 +44,14 @@ from executor import EXECUTOR_OUTPUT_SCHEMA, executor_agent, executor_agent_with
 from planner import PLANNER_OUTPUT_SCHEMA, llm_based_plan_with_usage, planner_agent
 from retriever import RETRIEVER_OUTPUT_SCHEMA, llm_based_retrieve_with_usage, retriever_agent
 from tool_caller import TOOL_CALLER_OUTPUT_SCHEMA, tool_caller_agent
-from stage_inputs import build_critic_input, build_executor_input
+from stage_inputs import (
+    build_critic_input,
+    build_executor_input,
+    build_retriever_input,
+    build_tool_caller_input,
+    retriever_runs,
+    tool_caller_runs,
+)
 from instrumentation.instrument import Trace, get_active_trace, instrumented_call
 
 
@@ -161,10 +168,8 @@ def run_pipeline(
     # the LLM path and stays on the deterministic (self-recording) branch.
     retriever_out: Optional[dict] = None
     retriever_token_usage, retriever_model_used = None, None
-    if planner_out["needs_policy_lookup"]:
-        retriever_input = {"raw_query": planner_out["raw_query"]}
-        if force_policy_id is not None:
-            retriever_input["force_policy_id"] = force_policy_id
+    if retriever_runs(planner_out):
+        retriever_input = build_retriever_input(planner_out, force_policy_id)
 
         if llm_client is not None and force_policy_id is None:
             def _retriever_llm_fn():
@@ -194,26 +199,18 @@ def run_pipeline(
     # 3. tool_caller — deterministic-only, always self-records via its
     # decorator (with the extract_tool_calls hook wired at definition site).
     tool_out: Optional[dict] = None
-    if planner_out["needs_order_lookup"]:
-        tool_input = dict(planner_out)
-        if order_amounts is not None:
-            tool_input["order_amounts"] = order_amounts
-        if force_order_id is not None:
-            tool_input["force_order_id"] = force_order_id
-        if force_amount is not None:
-            tool_input["force_amount"] = force_amount
+    if tool_caller_runs(planner_out):
+        tool_input = build_tool_caller_input(
+            planner_out, order_amounts, force_order_id, force_amount
+        )
         tool_out = tool_caller_agent(tool_input)
         run.steps.append(Step("tool_caller", idx, tool_input, tool_out))
     idx += 1
 
     # 4. critic — always runs.
+    # build_critic_input records `truncate_fields` in the node input itself
+    # (CT-1.5.2 finding F1), so a replay can tell the critic's view was truncated.
     critic_input = build_critic_input(planner_out, retriever_out, tool_out, truncate_fields)
-
-    # CT-1.5.2 finding F1: the truncation hook must be part of the node's
-    # recorded input, otherwise a replay cannot tell the critic's view was
-    # truncated. Only added when set, so non-injected traces are unchanged.
-    if truncate_fields:
-        critic_input["truncate_fields"] = list(truncate_fields)
     if llm_client is not None:
         def _critic_llm_fn():
             return critic_agent_with_usage(

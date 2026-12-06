@@ -1,0 +1,326 @@
+"""
+LLM corrected-output generation — CausalTrace causal engine (CT-2.1.2)
+
+`LLMCorrector` implements the `Corrector` interface (CT-2.1.1): given one
+recorded node, ask an LLM what a *correct* agent in that role would have
+output for that node's input, constrained to the node's recorded
+`expected_output_schema`.
+
+How "constrained to the schema" is enforced (not trusted to the model):
+  1. The schema is in the prompt, and the call requests JSON
+     (`response_mime_type="application/json"`, same convention as the
+     agents' own LLM paths).
+  2. Role-specific *grounding* overwrites fields the LLM must not invent:
+       - every role: `raw_query` is pinned to the node input's query
+       - retriever: `category` / `policy_text` come from POLICY_CORPUS for
+         the chosen `policy_id` (an unknown id is rejected)
+       - tool_caller: `result` / `error` are produced by re-executing the
+         chosen mock tool on the corrected args — the LLM picks the call,
+         it never fabricates the tool's response
+  3. The grounded output is validated with jsonschema. On a parse or
+     validation failure the error is fed back and the call retried, up to
+     `max_attempts`. Still invalid -> `CorrectionError`; an unvalidated
+     output is never returned.
+
+What the LLM is shown — and deliberately NOT shown:
+  - shown: the role's spec, the node's input, its original output, the
+    schema, and the fact that the pipeline's final answer was judged wrong
+  - not shown: fault-injection hooks (`force_*`, `truncate_fields`) — they
+    are test-harness artifacts a real agent's input wouldn't contain — and
+    never the test case's expected answer / correctness spec (that would
+    make every intervention trivially "succeed").
+  The model is told to correct the node *given its input*, and to return
+  the original unchanged if it is already right. That is what keeps blame
+  on the root-cause node: a downstream node that faithfully processed a
+  bad upstream value is not "fixed" into the right answer.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+_AGENTS = str(Path(__file__).resolve().parents[1] / "agents")
+if _AGENTS not in sys.path:
+    sys.path.insert(0, _AGENTS)
+
+from causal_engine.intervention import (  # noqa: E402
+    CorrectionError,
+    Intervention,
+    TraceLike,
+    _make,
+    strip_injection_hooks,
+    validate_output,
+)
+
+DEFAULT_MAX_ATTEMPTS = 3
+
+
+def _resolve_model_name() -> str:
+    # Same pattern as the agents: importing api.config.llm_client raises if
+    # GEMINI_API_KEY is unset, which must not break offline/fake-client use.
+    try:
+        from api.config.llm_client import COUNTERFACTUAL_MODEL
+
+        return COUNTERFACTUAL_MODEL
+    except Exception:  # noqa: BLE001
+        return "gemini-3.5-flash-lite"
+
+
+# ---------------------------------------------------------------------
+# Role specs: what a correct agent in each role does. This is the agent's
+# contract (the same facts the rule-based agents encode), not the answer.
+# ---------------------------------------------------------------------
+def _role_spec(role: str) -> str:
+    if role == "planner":
+        return (
+            "Classify the customer query. query_type is one of order_status, "
+            "return_eligibility, policy_question, refund, unknown. "
+            "order_status/refund need an order lookup only; return_eligibility needs "
+            "both an order lookup and a policy lookup; policy_question needs a policy "
+            "lookup only. order_id is the referenced order number (digits only) or null."
+        )
+    if role == "retriever":
+        from retriever import POLICY_CORPUS
+
+        docs = "\n".join(f'  - "{d.policy_id}": {d.text}' for d in POLICY_CORPUS)
+        return (
+            "Pick the ONE return/refund policy that applies to the item in the query. "
+            "The most specific policy wins; standard_30_day applies only when nothing "
+            f"more specific does. Available policies:\n{docs}\n"
+            "category and policy_text are filled in from the chosen policy automatically."
+        )
+    if role == "tool_caller":
+        return (
+            "Call exactly one mock tool for the order the planner identified:\n"
+            "  - get_order_status(order_id: string) for order_status / return_eligibility\n"
+            "  - issue_refund(order_id: string, amount: number) for refund; amount is the "
+            "order total as a plain number\n"
+            "Use the order_id from your input — never a different one. result and error "
+            "are filled in by actually executing the call; you may leave them null."
+        )
+    if role == "critic":
+        from critic import _RETURN_WINDOW_DAYS
+        from tool_caller import FIXTURE_TODAY
+
+        return (
+            f"Apply the business rubric. Today's date is {FIXTURE_TODAY}. Return windows "
+            f"by policy category (days): {_RETURN_WINDOW_DAYS} (gift_card = non-returnable). "
+            "return_eligibility: days_since_order = today - order_date; eligible iff "
+            "days_since_order <= window. refund: refund_confirmed iff the tool returned a "
+            "numeric refund_amount equal to the order total, else refund_mismatch. "
+            "order_status / policy_question: decision is pass_through."
+        )
+    if role == "executor":
+        from executor import _ELIGIBLE_TEXT, _NOT_ELIGIBLE_TEXT
+
+        return (
+            "Write the customer-facing reply from the critic's decision and the tool / "
+            "policy facts. For return_eligibility the response_text must be exactly "
+            f'"{_ELIGIBLE_TEXT}" (decision eligible) or "{_NOT_ELIGIBLE_TEXT}" '
+            "(decision not_eligible). For a refund_confirmed decision, confirmation copies "
+            "order_id, refund_amount, confirmation_id, status from the tool result; "
+            "otherwise confirmation is null. Do not invent facts."
+        )
+    return "Produce the output a correct agent in this role would produce."
+
+
+_PROMPT = """You are a debugging assistant for a multi-agent customer-support pipeline \
+(planner -> retriever -> tool_caller -> critic -> executor). The pipeline's final answer \
+for the query below was judged INCORRECT. You are examining ONE agent: the {role}. \
+This agent may or may not be responsible.
+
+Your job: output what a CORRECT {role} would have produced GIVEN THE INPUT IT RECEIVED. \
+Fix only this agent's own mistakes; do not compensate for errors in its input. If the \
+original output is already correct for this input, return it unchanged.
+
+Role specification:
+{spec}
+
+Customer query: {query}
+
+Agent input (JSON):
+{input}
+
+Agent's original output (JSON):
+{output}
+
+The output MUST be a single JSON object valid against this JSON Schema:
+{schema}
+
+Respond with ONLY the JSON object. No prose, no markdown fences."""
+
+_RETRY_SUFFIX = """
+
+Your previous answer was rejected: {error}
+Return a corrected JSON object that fixes this."""
+
+
+# ---------------------------------------------------------------------
+# Grounding
+# ---------------------------------------------------------------------
+def execute_mock_tool(tool_name: str, args: dict) -> tuple[Optional[dict], Optional[str]]:
+    """Run one of the toy pipeline's mock tools; returns (result, error).
+
+    CT-2.2.2 will route this through the sandboxed, mock-only tool layer.
+    Today both tools are pure fixture lookups with no side effects.
+    """
+    from tool_caller import OrderNotFoundError, ToolArgSchemaError, get_order_status, issue_refund
+
+    try:
+        if tool_name == "get_order_status":
+            return get_order_status(args.get("order_id")), None
+        if tool_name == "issue_refund":
+            return issue_refund(args.get("order_id"), args.get("amount")), None
+    except (OrderNotFoundError, ToolArgSchemaError) as exc:
+        return None, str(exc)
+    raise CorrectionError(f"unknown tool_name {tool_name!r}")
+
+
+def _query_of(node_input: dict) -> str:
+    return node_input.get("raw_query") or node_input.get("query") or ""
+
+
+def ground_output(
+    role: str,
+    proposed: dict,
+    node_input: dict,
+    tool_executor: Callable[[str, dict], tuple] = execute_mock_tool,
+) -> dict:
+    """Overwrite fields the LLM must not invent. Raises CorrectionError on
+    a choice outside the node's fixed vocabulary."""
+    out = dict(proposed)
+    query = _query_of(node_input)
+    out["raw_query"] = query  # every role's schema carries raw_query; never LLM-authored
+
+    if role == "retriever":
+        from retriever import POLICY_CORPUS
+
+        by_id = {d.policy_id: d for d in POLICY_CORPUS}
+        doc = by_id.get(out.get("policy_id"))
+        if doc is None:
+            raise CorrectionError(
+                f"unknown policy_id {out.get('policy_id')!r}; must be one of {sorted(by_id)}"
+            )
+        out["category"] = doc.category
+        out["policy_text"] = doc.text
+        out.setdefault("matched_keywords", [])
+        out.setdefault("match_score", 1.0)
+
+    elif role == "tool_caller":
+        args = out.get("args")
+        if not isinstance(args, dict):
+            raise CorrectionError("tool_caller output needs an 'args' object")
+        out["result"], out["error"] = tool_executor(out.get("tool_name"), args)
+
+    return out
+
+
+# ---------------------------------------------------------------------
+# The corrector
+# ---------------------------------------------------------------------
+def _usage(response) -> Optional[dict]:
+    usage = getattr(response, "usage_metadata", None)
+    if usage is None:
+        return None
+    return {
+        "prompt_tokens": getattr(usage, "prompt_token_count", None) or 0,
+        "completion_tokens": getattr(usage, "candidates_token_count", None) or 0,
+        "total_tokens": getattr(usage, "total_token_count", None) or 0,
+    }
+
+
+def _add_usage(total: Optional[dict], new: Optional[dict]) -> Optional[dict]:
+    if new is None:
+        return total
+    if total is None:
+        return dict(new)
+    return {k: total.get(k, 0) + new.get(k, 0) for k in set(total) | set(new)}
+
+
+def _strip_fences(text: str) -> str:
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3]
+    return t.strip()
+
+
+def build_prompt(node: dict) -> str:
+    role = node["agent_role"]
+    shown_input = strip_injection_hooks(node["input"])
+    return _PROMPT.format(
+        role=role,
+        spec=_role_spec(role),
+        query=_query_of(node["input"]),
+        input=json.dumps(shown_input, indent=2, sort_keys=True),
+        output=json.dumps(node["output"], indent=2, sort_keys=True),
+        schema=json.dumps(node.get("expected_output_schema") or {}, indent=2),
+    )
+
+
+@dataclass
+class LLMCorrector:
+    """Schema-constrained, grounded LLM corrector.
+
+    `llm_client` is a google-genai `Client` (or any object exposing
+    `.models.generate_content(model=, contents=, config=)` returning an
+    object with `.text`) — tests pass a fake.
+    """
+
+    llm_client: Any
+    model: Optional[str] = None
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS
+    tool_executor: Callable[[str, dict], tuple] = execute_mock_tool
+    strategy: str = field(default="llm", init=False)
+
+    def correct(self, node: dict, trace: TraceLike = None) -> Intervention:
+        if self.llm_client is None:
+            raise CorrectionError("LLMCorrector needs an llm_client")
+        if self.max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
+
+        model = self.model or _resolve_model_name()
+        role = node["agent_role"]
+        schema = node.get("expected_output_schema")
+        base_prompt = build_prompt(node)
+        prompt = base_prompt
+        usage: Optional[dict] = None
+        errors: list[str] = []
+
+        for attempt in range(1, self.max_attempts + 1):
+            try:
+                response = self.llm_client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config={"response_mime_type": "application/json"},
+                )
+            except Exception as exc:  # noqa: BLE001 — provider errors count as a failed attempt
+                errors.append(f"attempt {attempt}: LLM call failed: {exc!r}")
+                continue
+            usage = _add_usage(usage, _usage(response))
+
+            try:
+                proposed = json.loads(_strip_fences(response.text or ""))
+                if not isinstance(proposed, dict):
+                    raise CorrectionError("response is not a JSON object")
+                grounded = ground_output(role, proposed, node["input"], self.tool_executor)
+                validate_output(grounded, schema)
+            except (ValueError, CorrectionError) as exc:  # JSONDecodeError is a ValueError
+                errors.append(f"attempt {attempt}: {exc}")
+                prompt = base_prompt + _RETRY_SUFFIX.format(error=exc)
+                continue
+
+            notes = "; ".join(errors) if errors else ""
+            return _make(
+                node, grounded, self.strategy, model,
+                token_usage=usage, attempts=attempt, notes=notes,
+            )
+
+        raise CorrectionError(
+            f"LLMCorrector could not produce a schema-valid {role} output after "
+            f"{self.max_attempts} attempt(s): " + " | ".join(errors)
+        )
