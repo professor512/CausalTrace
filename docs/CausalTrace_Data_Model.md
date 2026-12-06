@@ -187,6 +187,8 @@ Used by `TestCase.failure_type` and `ClassificationResult.predicted_failure_type
 | `model_used` | string | the model used to generate `text`, per `CT-0.2.8` — currently the explanation tier (`gemini-3.6-flash`), a stronger model than the counterfactual tier since this runs once per run (low volume) and quality matters more here per the human-eval pass |
 | `generated_at` | timestamp | |
 
+**CT-3.2.5 implementation** (`explanations` in `api/db/schema_phase3.sql`): `replay_batch_id` references `replay_batches` through the composite FK `(run_id, replay_batch_id)` (cascade delete). `referenced_fields` is the union of per-sentence citations; added columns: `claims` (each sentence with the fact ids it cites), `facts` (the exact fact sheet the generator saw), `generator` (`llm` | `template`), `prompt_version`, `guardrail` (passed, attempts, rejected-attempt violations, fallback reason), `token_usage`, `created_by`. `model_used` is null for the template generator. See `CausalTrace_Explanation_Generator.md` §6.
+
 **Design note:** `Explanation` deliberately has no direct FK to `Node` or raw trace data — only to a `replay_batch_id`. This mirrors architecture doc §6's constraint that the generator's input is *only* causal-test output, never raw logs; if the data model let an `Explanation` point at a `Node.input`/`Node.output` directly, it would be too easy to accidentally widen the prompt's context later.
 
 ---
