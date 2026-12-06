@@ -253,16 +253,16 @@ section's.
   Status: Done | Owner: | Notes: docs/CausalTrace_Side_Effect_Safety.md (guarantee, inventory, mechanism, evidence, new-tool checklist, limitations, paper paragraph)
 
 ### 2.3 Blame Scoring (all nodes)
-- [ ] `CT-2.3.1` Generalize single-node replay into "try every node, one at a time" loop
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.3.2` Define blame score formula (e.g. normalized outcome-improvement per node, structural-causal-model-style)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.3.3` Implement blame score computation across a full trace
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.3.4` 🧪 Validate blame scores against hand-labeled ground truth on the 4 injected-failure scenarios (1.1.8–1.1.11) — does the injected-failure node get the highest score?
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-2.3.5` Handle edge cases: multiple contributing nodes, no node fixes the outcome, ties
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-2.3.1` Generalize single-node replay into "try every node, one at a time" loop
+  Status: Done | Owner: | Notes: causal_engine/blame.py intervene_each_node() — every recorded node, pipeline order, N trials/node; identity corrections skip the replay; correction errors recorded per trial
+- [x] `CT-2.3.2` Define blame score formula (e.g. normalized outcome-improvement per node, structural-causal-model-style)
+  Status: Done | Owner: | Notes: sufficiency_i = fixes/valid trials (empirical probability of sufficiency); blame_i = sufficiency_i / Σ sufficiency; pure compute_blame(); docs/CausalTrace_Blame_Scoring.md §3
+- [x] `CT-2.3.3` Implement blame score computation across a full trace
+  Status: Done | Owner: | Notes: score_trace() -> BlameReport (verdict, root causes, per-node blame/sufficiency/rank + replay_results fields, cost, suppressed side effects)
+- [x] `CT-2.3.4` 🧪 Validate blame scores against hand-labeled ground truth on the 4 injected-failure scenarios (1.1.8–1.1.11) — does the injected-failure node get the highest score?
+  Status: Done | Owner: | Notes: scripts/validate_blame.py + tests — 4/4 injected cases top-blamed = ground truth (100%), 0/5 golden false positives (reference corrector; LLM run via --corrector llm)
+- [x] `CT-2.3.5` Handle edge cases: multiple contributing nodes, no node fixes the outcome, ties
+  Status: Done | Owner: | Notes: verdicts root_cause / joint_cause / unattributed / inconclusive / not_failed; ties -> upstream_first; joint fallback = progressive repair + leave-one-out (MULTI_FAULT_CASES two-fault case -> 50/50)
 
 ### 2.4 CLI / Dev Tooling
 - [ ] `CT-2.4.1` Build a CLI command to manually trigger a replay on a given run_id and print blame scores

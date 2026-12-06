@@ -62,6 +62,24 @@ CASES = [
 ]
 CASES_BY_NAME = {c["name"]: c for c in CASES}
 
+# CT-2.3.5 — a two-fault scenario for blame scoring's joint fallback. Kept
+# OUT of CASES on purpose: it is not one of the 9 seed cases (api/db/seed.py
+# seeds CASES), and the `test_cases` table holds a single ground-truth role,
+# while this case has two. Wrong policy (gift card: 0-day window) upstream
+# masks the critic's truncated order_date: fixing either node alone still
+# yields "No"; only fixing both restores "Yes".
+MULTI_FAULT_CASES = [
+    {
+        **_case("injected-multi-fault-1", "injected_failure", _Q_G2, "exact_match",
+                {"expected_value": "Yes, eligible for return"},
+                {"force_policy_id": "gift_cards_non_returnable",
+                 "truncate_fields": ["order_date", "status"]},
+                "other", None),
+        "ground_truth_blamed_roles": ["retriever", "critic"],
+    },
+]
+MULTI_FAULT_CASES_BY_NAME = {c["name"]: c for c in MULTI_FAULT_CASES}
+
 
 def run_case(case: dict, llm_client=None):
     """Run one case under a Trace. Returns (trace, pipeline_run, is_correct)."""
