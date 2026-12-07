@@ -129,3 +129,33 @@ def test_deadlines_fit_inside_the_dashboard_and_proxy_timeouts():
     from api import services
 
     assert services.REPLAY_DEADLINE_S < 600 and services.EXPLAIN_DEADLINE_S <= 300 and services.RUN_DEADLINE_S <= 300
+
+
+# ---------------------------------------------------------------- CT-4.5.3: keys never reach logs or stored errors
+FAKE_KEY = "AIzaSyD" + "x" * 32
+
+
+def test_redact_masks_keys_in_provider_texts():
+    from causal_engine.llm_resilience import redact
+
+    text = (f"400 API key not valid. key={FAKE_KEY} url=https://x/v1/models?key={FAKE_KEY}&alt=json "
+            f"{{'x-goog-api-key': '{FAKE_KEY}'}} token: abc123")
+    out = redact(text)
+    assert FAKE_KEY not in out and "abc123" not in out and out.count("[REDACTED]") >= 4
+    assert redact("503 UNAVAILABLE: the model is overloaded") == "503 UNAVAILABLE: the model is overloaded"
+
+
+def test_provider_errors_are_redacted_before_logs_exceptions_and_reports():
+    from causal_engine.llm_corrector import _short
+
+    logged = []
+    paced = PacedClient(_Flaky([RuntimeError(f"PERMISSION_DENIED for key {FAKE_KEY}")]), log=logged.append)
+    with pytest.raises(KeyRejected) as info:
+        paced.generate_content(model="m", contents="x")
+    assert FAKE_KEY not in str(info.value)
+    clock = _Clock()
+    paced = PacedClient(_Flaky([RuntimeError(f"503 UNAVAILABLE ?key={FAKE_KEY}")]), clock=clock,
+                        sleep=clock.sleep, log=logged.append)
+    assert paced.generate_content(model="m", contents="x") == "ok"
+    assert logged and not any(FAKE_KEY in m for m in logged)
+    assert FAKE_KEY not in _short(RuntimeError(f"bad request key={FAKE_KEY}"))  # stored in report errors

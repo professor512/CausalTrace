@@ -370,7 +370,7 @@ With the stack up, from the repo root (stdlib only, no venv needed):
 python scripts\smoke_stack.py
 ```
 
-It checks, from the outside like a browser: the dashboard serves the app, its assets and deep links; nginx proxies `/api/*` and adds the key; the API alone still answers **401** without a key; a run can be created from a seeded test case; a reference replay blames the retriever and the classifier tags it; a template explanation is generated. It ends with `ALL 7 CHECKS PASSED` and a link to the new run in the dashboard. It creates one run in your database.
+It checks, from the outside like a browser: the dashboard serves the app, its assets and deep links; nginx proxies `/api/*` and adds the key; the API alone still answers **401** without a key; a run can be created from a seeded test case; a reference replay blames the retriever and the classifier tags it; a template explanation is generated; and (CT-4.5.3) the API key is in none of the files the browser downloads. It ends with `ALL 8 CHECKS PASSED` and a link to the new run in the dashboard. It creates one run in your database.
 
 CI runs the same check on every PR (job **Stack — docker compose smoke test**): a clean checkout with no `.env`, `docker compose up -d --build --wait`, the smoke test, then a restart to confirm the data survives.
 

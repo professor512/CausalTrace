@@ -24,6 +24,7 @@ and by the API (api/services.py).
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Callable, Optional
 
@@ -63,6 +64,21 @@ class DeadlineExceeded(StopRun):
 
 _KEY_REJECTED = ("API_KEY_INVALID", "API key not valid", "PERMISSION_DENIED", "UNAUTHENTICATED",
                  "SERVICE_DISABLED", "has not been used in project")
+
+
+# CT-4.5.3: provider error texts can echo a request URL or the key itself.
+# Everything this module (and the code that reports provider errors) puts in a
+# log, an exception, a stored report or an HTTP response goes through this.
+_SECRET_PATTERNS = (
+    re.compile(r"AIza[0-9A-Za-z_\-]{20,}"),                       # Google API keys
+    re.compile(r"(?i)((?:api[_-]?key|key|token|x-goog-api-key)[\"']?\s*[=:]\s*[\"']?)[^\s&\"',}]+"),
+)
+
+
+def redact(text: str) -> str:
+    """`text` with anything that looks like an API key replaced by [REDACTED]."""
+    text = _SECRET_PATTERNS[0].sub("[REDACTED]", str(text))
+    return _SECRET_PATTERNS[1].sub(lambda m: m.group(1) + "[REDACTED]", text)
 
 
 def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
@@ -109,20 +125,20 @@ class PacedClient:
             try:
                 return self._client.models.generate_content(**kwargs)
             except Exception as exc:  # noqa: BLE001 - classify, retry or re-raise
-                text = f"{exc}"
+                text = redact(f"{exc}")
                 if any(marker in text for marker in _KEY_REJECTED):
                     raise KeyRejected(f"the provider rejected the API key / project: {text[:240]}") from exc
                 delay = _retry_delay(exc, waits)
                 if delay is not None and delay > MAX_HINT_WAIT_S:
                     raise QuotaExhausted(f"the provider asks to wait {delay / 3600:.1f} h, so a daily quota is "
-                                         f"probably used up: {str(exc)[:160]}") from exc
+                                         f"probably used up: {text[:160]}") from exc
                 if delay is None or waits >= MAX_WAITS:
                     self._log(f"    provider error (not retried): {type(exc).__name__}: {text[:240]}")
                     raise
                 waits += 1
                 self.retries += 1
                 self._check_deadline(delay)
-                self._log(f"    provider error, retry {waits}/{MAX_WAITS} in {delay:.0f}s: {str(exc)[:100]}")
+                self._log(f"    provider error, retry {waits}/{MAX_WAITS} in {delay:.0f}s: {text[:100]}")
                 self._sleep(delay)
 
 

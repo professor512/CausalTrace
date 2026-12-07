@@ -78,7 +78,9 @@ def rate_limit_delay(exc: BaseException) -> Optional[float]:
 
 
 def _short(exc: BaseException, limit: int = 200) -> str:
-    text = repr(exc)
+    from causal_engine.llm_resilience import redact  # CT-4.5.3: never store a key
+
+    text = redact(repr(exc))
     return text if len(text) <= limit else text[:limit] + "..."
 
 

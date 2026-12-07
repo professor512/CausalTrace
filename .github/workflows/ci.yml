@@ -131,6 +131,13 @@ jobs:
       - name: Phase 3 milestone demo (prepare + rehearse, CT-3.7.1)
         run: python3 scripts/phase3_demo.py --rehearse
 
+      - name: No API key in the container logs (CT-4.5.3)
+        run: |
+          if docker compose logs --no-color | grep -F "dev-secret-change-me"; then
+            echo "::error::the API key appears in the container logs"; exit 1
+          fi
+          echo "no API key in $(docker compose logs --no-color | wc -l) log lines"
+
       - name: Data survives a restart
         run: |
           docker compose restart
@@ -152,3 +159,40 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  # ---------------------------------------------------------------------
+  # Security (CT-4.5.3): known-vulnerable dependencies and committed secrets.
+  # ---------------------------------------------------------------------
+  security:
+    name: Security — dependency audit & secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (full history, for the secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python dependencies (pip-audit, runtime requirements)
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit --requirement requirements.txt --strict --progress-spinner off
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Dashboard dependencies (npm audit, shipped packages, high and above)
+        working-directory: dashboard
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Secret scan (gitleaks, whole git history)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.21.2 \
+            git /repo --config /repo/.gitleaks.toml --redact --verbose --no-banner
