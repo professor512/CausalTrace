@@ -151,7 +151,7 @@ the rule-based agents. Results go to
 ## 6. Explanation quality, blind human evaluation (CT-4.3.3; completes CT-3.2.4)
 
 ```powershell
-python scripts\explanation_human_eval.py --llm --rpm 8        # build the kit: template + LLM explanations
+python scripts\explanation_human_eval.py --llm --rpm 12 --model gemini-3.5-flash-lite   # build the kit: template + LLM explanations
 # each reviewer: copy data\eval\human_eval\scores_blank.csv to scores_<name>.csv and fill it in from sheet.md
 python scripts\explanation_human_eval.py --summarize data\eval\human_eval\scores_*.csv
 ```
@@ -176,6 +176,12 @@ python scripts\explanation_human_eval.py --summarize data\eval\human_eval\scores
   - agreement between reviewers (exact and within one point).
 - **People:** at least two team members should score independently. The
   same reviews complete CT-3.2.4.
+- **Model:** on the free tier the LLM explanations are generated with
+  `gemini-3.5-flash-lite` (500 calls/day). The product's explanation model,
+  `gemini-3.6-flash`, allows only 20 a day there, and a kit needs 24–72 calls.
+  So this review measures Flash Lite's explanations under the same prompt and
+  guardrails; the key records the model. Repeat with the default model if
+  billing is enabled.
 
 ## 7. Limits of these numbers
 

@@ -3,6 +3,7 @@ CT-4.3.3 — blind human evaluation of explanations (also completes CT-3.2.4).
 
     python scripts/explanation_human_eval.py                 # kit with template explanations (no LLM)
     python scripts/explanation_human_eval.py --llm --rpm 8   # kit with template AND LLM explanations
+    python scripts/explanation_human_eval.py --llm --rpm 12 --model gemini-3.5-flash-lite   # free-tier friendly
     python scripts/explanation_human_eval.py --summarize data/eval/human_eval/scores_*.csv
 
 The kit goes to data/eval/human_eval/: sheet.md (what reviewers read: facts +
@@ -42,6 +43,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Blind human evaluation of explanations (CT-4.3.3).")
     ap.add_argument("--llm", action="store_true", help="also generate LLM explanations (needs GEMINI_API_KEY)")
     ap.add_argument("--rpm", type=float, default=0.0, help="--llm: at most this many Gemini calls per minute")
+    ap.add_argument("--model", default=None,
+                    help="--llm: Gemini model for the explanations (default: the product's EXPLANATION_MODEL)")
     ap.add_argument("--summarize", nargs="+", metavar="CSV", help="score files to summarize")
     args = ap.parse_args(argv)
 
@@ -70,11 +73,13 @@ def main(argv=None) -> int:
             return 4
         from evaluation.llm_subset import PacedClient
 
-        explainers["llm"] = llm_explainer(PacedClient(client, args.rpm))
+        explainers["llm"] = llm_explainer(PacedClient(client, args.rpm), model=args.model)
     kit = build_kit(load_eval_items(), explainers)
     paths = write_kit(kit)
     fallbacks = sum(e["fallback"] for e in kit["entries"] if e["generator"] == "llm")
+    models = sorted({str(e["model_used"]) for e in kit["entries"] if e["generator"] == "llm"})
     print(f"{len(kit['entries'])} blind entries ({', '.join(explainers)})"
+          + (f"; LLM model: {', '.join(models)}" if models else "")
           + (f"; LLM fell back to the template on {fallbacks}" if args.llm else ""))
     print("wrote " + ", ".join(str(p.relative_to(ROOT)) for p in paths))
     return 0

@@ -228,10 +228,13 @@ def template_explainer() -> Callable[[dict], object]:
     return template_explanation
 
 
-def llm_explainer(client) -> Callable[[dict], object]:
+def llm_explainer(client, model: Optional[str] = None) -> Callable[[dict], object]:
+    """`model`: None = the product's explanation model (EXPLANATION_MODEL); a
+    cheaper one (e.g. gemini-3.5-flash-lite) when quota is short. The key
+    records which model wrote each explanation."""
     from explain.generator import LLMExplainer
 
-    return LLMExplainer(client).explain
+    return LLMExplainer(client, model=model).explain
 
 
 def digest(entries: list) -> str:

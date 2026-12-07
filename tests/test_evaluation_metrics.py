@@ -181,3 +181,22 @@ def test_summary_unblinds_and_measures_agreement(kit, tmp_path):
     text = human_eval.render_summary(s)
     assert "Agreement between reviewers: exact 67%" in text and "the critic caused it" in text
     json.dumps(s)  # serialisable
+
+
+def test_llm_explainer_uses_the_requested_model():
+    from types import SimpleNamespace
+
+    seen = []
+
+    class Client:
+        def __init__(self):
+            self.models = self
+
+        def generate_content(self, *, model, contents, config=None):
+            seen.append(model)
+            raise RuntimeError("400 INVALID_ARGUMENT")  # not temporary: the explainer falls back to the template
+
+    exp = human_eval.llm_explainer(Client(), model="gemini-3.5-flash-lite")(
+        {"verdict": "not_failed", "original_correct": True})
+    assert seen and set(seen) == {"gemini-3.5-flash-lite"}
+    assert SimpleNamespace(**exp.to_dict()).generator in ("template", "llm")
