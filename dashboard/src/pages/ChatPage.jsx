@@ -7,7 +7,7 @@ import FlowBar from '../components/FlowBar.jsx'
 import Pill from '../components/Pill.jsx'
 import { ErrorState } from '../components/States.jsx'
 import {
-  answerOf, feedbackRequest, injectionHint, INJECTABLE, isFeedbackCase, loadTurns, PIPELINE_STAGES, presetChips,
+  answerOf, feedbackRequest, injectionHint, INJECTABLE, isFeedbackCase, loadTurns, newTurnId, PIPELINE_STAGES, presetChips,
   runRequest, saveTurns, topBlame, turnPhase,
 } from '../lib/chat.js'
 import { flowEdges, flowNodes, roleLabel, verdictSummary } from '../lib/flow.js'
@@ -30,7 +30,6 @@ export default function ChatPage() {
   const [draft, setDraft] = useState('')
   const [failureType, setFailureType] = useState('')
   const [useLlm, setUseLlm] = useState(false)
-  const seq = useRef(0)
   const endRef = useRef(null)
 
   const presetsQ = useRequest('test-cases', (a, opts) => a.listTestCases({}, opts))
@@ -48,8 +47,7 @@ export default function ChatPage() {
   async function send({ preset = null } = {}) {
     const body = runRequest({ query: draft, preset, failureType, useLlm })
     if (!preset && !body.query) return
-    seq.current += 1
-    const id = `t${Date.now()}-${seq.current}`
+    const id = newTurnId()
     const turn = {
       id, query: preset ? preset.query : body.query, preset: preset?.name ?? null,
       failureType: preset ? preset.failureType : body.injected_failure_type ?? null, useLlm,

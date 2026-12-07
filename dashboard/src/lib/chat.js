@@ -19,6 +19,14 @@ const INJECTION_HINTS = {
 }
 export const injectionHint = (type) => (type ? INJECTION_HINTS[type] ?? null : null)
 
+// Turn ids: unique within the tab and across reloads (turns restored from
+// sessionStorage keep theirs). Outside components, so render stays pure.
+let turnCounter = 0
+export function newTurnId(now = Date.now()) {
+  turnCounter += 1
+  return `t${now.toString(36)}-${turnCounter}`
+}
+
 export const FEEDBACK_PREFIX = 'user-feedback-'
 export const isFeedbackCase = (name) => typeof name === 'string' && name.startsWith(FEEDBACK_PREFIX)
 

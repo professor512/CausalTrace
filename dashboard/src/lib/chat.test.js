@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   answerOf, feedbackRequest, injectionHint, isFeedbackCase, loadTurns, MAX_TURNS, presetChips, restoreTurns,
-  runRequest, saveTurns, topBlame, turnPhase,
+  newTurnId, runRequest, saveTurns, topBlame, turnPhase,
 } from './chat.js'
 
 test('preset chips: feedback cases dropped, golden first, labelled', () => {
@@ -73,6 +73,13 @@ test('top blame', () => {
 test('injection hints', () => {
   assert.match(injectionHint('stale_retrieval'), /return/)
   assert.equal(injectionHint(''), null)
+})
+
+test('turn ids are unique, even within the same millisecond', () => {
+  const a = newTurnId(1000)
+  const b = newTurnId(1000)
+  assert.notEqual(a, b)
+  assert.match(a, /^t[0-9a-z]+-\d+$/)
 })
 
 test('feedback case names', () => {
