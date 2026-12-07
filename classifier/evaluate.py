@@ -2,7 +2,7 @@
 Failure-classifier evaluation — CausalTrace (CT-3.1.5)
 
     results = evaluate(rows)          # rows: classifier.dataset rows
-    print(render_report(results))     # markdown (docs/results/failure_classifier_v1.md)
+    print(render_report(results))     # markdown (docs/results/failure_classifier_v2.md)
 
 Protocol
 --------
@@ -47,6 +47,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Callable, Iterable, Mapping, Optional
 
+from classifier.dataset import DATASET_VERSION  # noqa: E402
 import numpy as np
 
 from classifier.dataset import classification_rows
@@ -323,7 +324,7 @@ def _f(x: float) -> str:
     return f"{x:.3f}"
 
 
-def render_report(res: dict, *, title: str = "Failure classifier v1 — evaluation (CT-3.1.5)",
+def render_report(res: dict, *, title: str = f"Failure classifier {DATASET_VERSION} — evaluation (CT-3.1.5; v2 retrained in CT-4.4.2)",
                   gnn: Optional[dict] = None) -> str:
     g = res["gbm"]
     L = [f"# {title}", "",

@@ -44,8 +44,8 @@ Predicted failure type of each true root cause. *Conditional*: the root was blam
 
 | View | Accuracy | Macro-F1 |
 |---|---|---|
-| conditional | 98.2% (487/496; 96.6%–99.0%) | 0.985 |
-| end to end | 97.4% (487/500; 95.6%–98.5%) | 0.974 |
+| conditional | 100.0% (496/496; 99.2%–100.0%) | 1.000 |
+| end to end | 99.2% (496/500; 98.0%–99.7%) | 0.989 |
 | conditional seen value | 100.0% (187/187; 98.0%–100.0%) | 1.000 |
 | conditional unseen value | 100.0% (197/197; 98.1%–100.0%) | 1.000 |
 
@@ -54,10 +54,10 @@ Predicted failure type of each true root cause. *Conditional*: the root was blam
 | hallucinated_tool_arg | 1.000 | 1.000 | 1.000 | 120 |
 | schema_mismatch | 1.000 | 1.000 | 1.000 | 36 |
 | stale_retrieval | 1.000 | 1.000 | 1.000 | 35 |
-| context_truncation | 0.895 | 1.000 | 0.945 | 77 |
-| other | 1.000 | 0.961 | 0.980 | 228 |
+| context_truncation | 1.000 | 1.000 | 1.000 | 77 |
+| other | 1.000 | 1.000 | 1.000 | 228 |
 
-Misclassifications (true -> predicted): other -> context_truncation: 9
+Misclassifications (true -> predicted): none
 
 ## 3. Against naive baselines (CT-4.3.5)
 
@@ -76,14 +76,15 @@ Paired with the best baseline (log_heuristic): CausalTrace alone right on 223 it
 
 ## 4. Runtime and cost, reference corrector (CT-4.3.4)
 
-Offline, no LLM; wall time on the machine that generated this file, so read it as relative.
+Offline, no LLM.
 
 | Metric | Value |
 |---|---|
 | Runs | 670 |
-| Seconds per run: mean / median / p95 / max | 0.021 / 0.016 / 0.028 / 1.753 |
+| Seconds per run | milliseconds offline; not recorded here so this file only changes when results do (`--timings` measures it on your machine) |
 | Corrections per run: mean / max | 4.9 / 18 |
 | Replays per run: mean | 1.02 |
+
 
 | Agents in the trace | Runs | Corrections (mean) |
 |---|---:|---:|
@@ -152,4 +153,42 @@ Misses (expected root -> CausalTrace):
 - `eval:refund:1042:e1:tool_caller.force_amount=1.0`: tool_caller -> root_cause critic
 - `eval:refund:1088:e0:tool_caller.force_order_id=10880`: tool_caller -> unattributed -
 - `eval:refund:1055:e1:tool_caller.force_amount=approx._89.99`: tool_caller -> unattributed -
+
+## 6. Refinement: corrector prompt v2 (CT-4.4.1)
+
+Prompt v2 gives the corrector read-only access to the data an agent reads (the order record for the tool caller) and forbids compensating for a faulty input. Same runs, v1 prompt -> v2 prompt.
+
+| v1 group | Runs | Top-1 v1 -> v2 | Exact v1 -> v2 | Shared blame v1 -> v2 | No attribution v1 -> v2 |
+|---|---:|---|---|---|---|
+| miss | 11 | 0 -> 11 | 0 -> 8 | 0 -> 3 | 8 -> 0 |
+| shared | 12 | 12 -> 12 | 0 -> 11 | 12 -> 1 | 0 -> 0 |
+| hit | 11 | 11 -> 11 | 11 -> 10 | 0 -> 1 | 0 -> 0 |
+
+Top-1 changes: 11 fixed, 0 broken (McNemar p = 0.00098).
+
+Runs whose result changed (expected -> v1 -> v2):
+
+- `eval:refund:1042:e1:tool_caller.force_order_id=1024` (deterministic): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:refund:1055:e0:tool_caller.force_amount=179.98` (deterministic): tool_caller -> root_cause critic -> root_cause tool_caller+critic
+- `eval:refund:1099:e0:tool_caller.force_order_id=10990` (deterministic): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:order_status:1055:e1:planner.force_query_type=unknown` (deterministic): planner -> root_cause planner+executor -> root_cause planner
+- `eval:return_eligibility:1055:e1:retriever.force_policy_id=standard_30_day` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1042:e0:retriever.force_policy_id=gift_cards_non_returnable` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1055:e0:retriever.force_policy_id=standard_30_day` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1061:e1:retriever.force_policy_id=gift_cards_non_returnable` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1042:e3:retriever.force_policy_id=gift_cards_non_returnable` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1088:e2:organic` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:return_eligibility:1088:e3:organic` (deterministic): retriever -> root_cause retriever+critic -> root_cause retriever
+- `eval:refund:1088:e0:critic.truncate_fields=refund_amount-order_id` (llm_trace): critic -> root_cause critic -> root_cause critic+executor
+- `eval:refund:1088:e1:tool_caller.force_amount=1.0` (llm_trace): tool_caller -> root_cause critic -> root_cause tool_caller+critic
+- `eval:refund:1042:e0:tool_caller.force_order_id=10420` (llm_trace): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:order_status:1055:e1:planner.force_query_type=unknown` (llm_trace): planner -> root_cause planner+executor -> root_cause planner
+- `eval:order_status:1099:e1:planner.force_query_type=unknown` (llm_trace): planner -> root_cause planner+executor -> root_cause planner
+- `eval:refund:1099:e1:tool_caller.force_amount=approx._34.50` (llm_trace): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:refund:1042:e0:critic.truncate_fields=refund_amount-order_id` (llm_trace): critic -> unattributed - -> root_cause critic
+- `eval:refund:1088:e1:tool_caller.force_order_id=1081` (llm_trace): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:refund:1042:e1:tool_caller.force_amount=1.0` (llm_trace): tool_caller -> root_cause critic -> root_cause tool_caller+critic
+- `eval:refund:1088:e0:tool_caller.force_order_id=10880` (llm_trace): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:refund:1055:e1:tool_caller.force_amount=approx._89.99` (llm_trace): tool_caller -> unattributed - -> root_cause tool_caller
+- `eval:return_eligibility:1061:e2:retriever.force_policy_id=gift_cards_non_returnable` (llm_trace): retriever -> root_cause retriever+critic -> root_cause retriever
 

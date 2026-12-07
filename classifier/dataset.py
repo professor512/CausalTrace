@@ -31,7 +31,7 @@ Seed groups are held out of the shipped model's training data
 (`classifier.model.default_training_rows`), so the milestone demo cases are
 always classified out-of-sample.
 
-The CSV is committed (data/failure_classifier/dataset_v1.csv) for review and
+The CSV is committed (data/failure_classifier/dataset_v2.csv) for review and
 reproducibility; `scripts/generate_failure_dataset.py --check` regenerates it
 and fails on any difference.
 """
@@ -57,7 +57,7 @@ from classifier.features import FEATURE_NAMES, node_features  # noqa: E402
 from classifier.scenarios import Scenario, generate_scenarios, seed_matches  # noqa: E402
 from classifier.taxonomy import FAILURE_TYPES  # noqa: E402
 
-DATASET_VERSION = "v1"
+DATASET_VERSION = "v2"  # v2 (CT-4.4.2): + io_decision_overridden; same scenarios and labels as v1
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "failure_classifier"
 DEFAULT_DATASET_PATH = DATA_DIR / f"dataset_{DATASET_VERSION}.csv"
 

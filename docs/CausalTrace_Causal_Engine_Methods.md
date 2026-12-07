@@ -69,6 +69,23 @@ generation:
 model and retried, up to 3 attempts. Provider rate limits (HTTP 429) are
 waited out using the server's retry hint and are not counted as attempts.
 
+**Prompt v2 (CT-4.4.1, `PROMPT_VERSION = "corrector-v2"`).** The held-out
+evaluation (CT-4.3, Evaluation Results §5) found two systematic problems
+with v1, and v2 adds a rule for each:
+
+- **Read-only data access.** An agent can read state that isn't in its
+  recorded input *uᵢ*: the tool caller reads the order record, and the
+  refund amount is its `order_total`. From *uᵢ* alone the corrector can
+  only guess such a value; this caused every v1 miss. The corrector now
+  repeats the agent's read, read-only, for the id in *uᵢ* (never one taken
+  from the faulty output) and shows it in the prompt. It reveals nothing
+  about the fault: the read is the one a correct agent would make.
+- **No compensation.** The corrector must use only facts in *uᵢ*, plus that
+  read. A corrected critic applies the policy category it was given, even
+  when the item suggests another, and a corrected executor doesn't answer
+  the query itself. Otherwise a downstream correction can "fix" the answer
+  despite a faulty input and wrongly share the blame (§8.2).
+
 ## 4. Counterfactual replay (CT-2.1.3–2.1.4)
 
 `replay_from(τ, do(xᵢ := x̃ᵢ))` builds a new trace:

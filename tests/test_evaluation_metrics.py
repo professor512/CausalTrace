@@ -309,3 +309,51 @@ def test_a_rejected_key_stops_the_run_with_the_real_message():
     with pytest.raises(RuntimeError):
         PacedClient(Bad(), sleep=lambda s: None, log=logs.append).generate_content(model="m", contents="x")
     assert logs and "not retried" in logs[0] and "gemini-x" in logs[0]
+
+
+# ---------------------------------------------------------------- CT-4.4.1 refined re-run
+def _stored(name, source="deterministic", expected=("tool_caller",), verdict="root_cause", roots=("tool_caller",),
+            primary="tool_caller", exp_verdict="root_cause"):
+    return {"name": name, "source": source, "expected_verdict": exp_verdict, "expected_roots": list(expected),
+            "verdict": verdict, "root_causes": list(roots), "primary": primary}
+
+
+def test_refined_targets_take_every_miss_and_shared_run_plus_controls():
+    from evaluation.llm_corrector_eval import refined_targets
+
+    prev = [_stored("m1", verdict="unattributed", roots=(), primary=None),
+            _stored("m2", roots=("critic",), primary="critic"),
+            _stored("s1", roots=("tool_caller", "critic")),
+            _stored("ok", exp_verdict="not_failed", expected=(), verdict="not_failed", roots=(), primary=None)]
+    prev += [_stored(f"h{i}", source="llm_trace" if i % 2 else "deterministic") for i in range(20)]
+    t = refined_targets(prev, control=6)
+    groups = {}
+    for k, g in t.items():
+        groups.setdefault(g, []).append(k)
+    assert sorted(k[1] for k in groups["miss"]) == ["m1", "m2"] and [k[1] for k in groups["shared"]] == ["s1"]
+    assert len(groups["control"]) == 6 and {k[0] for k in groups["control"]} == {"deterministic", "llm_trace"}
+    assert ("deterministic", "ok") not in t
+    assert refined_targets(prev, control=6) == t  # deterministic
+
+
+def test_refined_section_compares_the_same_runs():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("run_evaluation", Path("scripts/run_evaluation.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    v1 = [_stored("m1", verdict="unattributed", roots=(), primary=None),
+          _stored("s1", roots=("tool_caller", "critic")), _stored("h1")]
+    v2 = [_stored("m1"), _stored("s1"), _stored("h1", roots=("critic",), primary="critic")]
+    text = "\n".join(mod.render_refined(v2, v1))
+    assert "| miss | 1 | 0 -> 1 | 0 -> 1 | 0 -> 0 | 1 -> 0 |" in text
+    assert "| shared | 1 | 1 -> 1 | 0 -> 1 | 1 -> 0 | 0 -> 0 |" in text
+    assert "| hit | 1 | 1 -> 0 |" in text and "Top-1 changes: 1 fixed, 1 broken" in text
+    assert "Not run yet" in "\n".join(mod.render_refined([], v1))
+
+
+def test_committed_summary_has_no_wall_clock_numbers(items):
+    s = summarize(evaluate([i for i in items if i.split == "dev"][:20]), split="dev", timings=False)
+    assert not any(k.startswith("seconds") for k in s["cost"])
+    assert all(not any(kk.startswith("seconds") for kk in v) for v in s["cost"]["by_trace_length"].values())

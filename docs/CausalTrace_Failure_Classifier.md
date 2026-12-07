@@ -1,8 +1,8 @@
 # CausalTrace — Failure Classifier (Layer 3)
 
-**Tasks:** `CT-3.1.1` (taxonomy) · `CT-3.1.2` (training data) · `CT-3.1.3` (features) · `CT-3.1.4` (baseline model) · `CT-3.1.5` (evaluation) · `CT-3.1.6` (GNN comparison, stretch) · `CT-3.1.7` (integration)
+**Tasks:** `CT-3.1.1` (taxonomy) · `CT-3.1.2` (training data) · `CT-3.1.3` (features) · `CT-3.1.4` (baseline model) · `CT-3.1.5` (evaluation) · `CT-3.1.6` (GNN comparison, stretch) · `CT-3.1.7` (integration) · `CT-4.4.2` (v2, §12)
 **Code:** `classifier/` (`taxonomy.py`, `scenarios.py`, `dataset.py`, `features.py`, `model.py`, `evaluate.py`, `gnn.py`, `tagging.py`)
-**Data:** `data/failure_classifier/dataset_v1.csv` + `dataset_v1_card.md` · **Results:** `docs/results/failure_classifier_v1.md`
+**Data:** `data/failure_classifier/dataset_v2.csv` + `dataset_v2_card.md` · **Results:** `docs/results/failure_classifier_v2.md` (the v1 report, `failure_classifier_v1.md`, is kept as the Phase 3 record; §6–7 below describe v1)
 **Schema:** `classification_results` in `api/db/schema_phase3.sql`
 **Scripts:** `scripts/generate_failure_dataset.py`, `scripts/train_failure_classifier.py`
 **Tests:** `tests/test_failure_taxonomy.py`, `test_failure_scenarios.py`, `test_failure_dataset_features.py`, `test_failure_classifier.py`, `test_failure_tagging.py` (offline) · `tests/test_classification_store.py` (Postgres + API)
@@ -185,7 +185,7 @@ Gradient-boosted trees, `classifier/model.py`:
   probabilities.
 - **Shipped model**: trained on the committed dataset minus the seed groups
   (987 rows, 68 base queries). `load_default_classifier()` loads
-  `classifier/artifacts/failure_classifier_v1.joblib` if it was built by the
+  `classifier/artifacts/failure_classifier_v2.joblib` if it was built by the
   installed scikit-learn with the current feature set, otherwise trains in
   memory from the CSV (~1.5 s, once per process). Artifacts are git-ignored
   and excluded from the Docker image: a pickle is code and is tied to one
@@ -317,7 +317,7 @@ node:
 | `confidence` | CHECK 0–1 |
 | `probabilities` | all 5 class probabilities (JSON object) |
 | `features_snapshot` | the exact feature vector the model saw (JSON object; `NaN` → `null`) |
-| `model_version` | e.g. `gbm-v1:hist_gb` |
+| `model_version` | e.g. `gbm-v2:hist_gb` (`gbm-v1:hist_gb` on tags written before CT-4.4.2) |
 | `classified_at` | |
 
 UNIQUE `(replay_batch_id, node_id)`. Applied by `apply_schema` after the
@@ -391,8 +391,44 @@ dataset for live reload.
 
 ```bash
 python scripts/generate_failure_dataset.py --check     # committed dataset is current (~10 s)
-python scripts/train_failure_classifier.py             # model + docs/results/failure_classifier_v1.md (~40 s)
+python scripts/train_failure_classifier.py             # model + docs/results/failure_classifier_v2.md (~50 s)
 pytest tests/test_failure_*.py -q                      # offline
 pytest tests/test_classification_store.py -rs          # Postgres + API
 python scripts/replay_run.py --new-run injected-stale-retrieval-1   # tags in the CLI table
 ```
+
+---
+
+## 12. v2: the forced-decision feature (CT-4.4.2)
+
+**What the held-out evaluation found (CT-4.3.2).** On eval-v1, v1 was 100 % on single faults, seen and unseen fault values alike. It made 9 errors, all on one two-fault combination: a wrong order id at the tool caller plus a forced decision at the executor (`other`), predicted as `context_truncation` with full confidence.
+
+**Why.** With a wrong order id, the executor's input has no order data. A forced decision arriving with no order data looked like an executor that lost its context: only the truncation hooks produce that input in the training grid. The training data has no two-fault runs, so the model never saw a forced decision without order data.
+
+**Fix.** One feature, `io_decision_overridden`: the agent renders a decision different from the one it received. That is the direct signature of a forced decision, whatever else is missing from the input.
+
+- The scenarios, labels and drops are **unchanged**: `dataset_v2_card.md` is identical to v1's apart from the version.
+- Training is still on the single-fault grid minus the seed groups, so the evaluation set stays held out.
+- Before committing, an in-memory experiment compared v1 and v2 features on the same held-out items: single faults 384/384 → 384/384, two-fault roots **103/112 → 112/112**.
+
+**Results** (`docs/results/failure_classifier_v2.md`, `docs/results/eval_v1_metrics.md` §2):
+
+| | v1 | v2 |
+|---|---|---|
+| Grouped 5-fold CV macro-F1 (training grid) | 1.000 | 1.000 |
+| Held-out (eval-v1 test), conditional | 98.2 % (487/496) | **100 % (496/496)** |
+| Leave-one-fault-out recall, shipped GBM (`hallucinated_tool_arg` / `context_truncation` / `other`) | 0.865 / 0.000 / 0.000 | 0.865 / 0.000 / 0.000 (unchanged) |
+| Same, SGC graph model (comparison only, not shipped) | 0.820 / 0.000 / **0.630** | 0.820 / 0.000 / **0.056** |
+| New feature's permutation importance | — | 0.093 (3rd) |
+
+**Trade-off, recorded honestly.**
+
+- **The shipped model's stress-test numbers don't change.**
+- **The graph model loses generalisation to a new kind of `other` fault.** With an explicit forced-decision signature available, it learns to recognise `other` by that signature. When the forced-decision mechanism is held out, it no longer finds the remaining `other` faults (misroutes).
+- **Why this is accepted:** v2 fixes a failure mode seen on held-out data, at the cost of a comparison model's score on a synthetic stress test. A feature that encodes a mechanism helps on that mechanism and can hurt on unseen ones. The same lesson as §6.2.
+
+**Versioning.**
+
+- The model version is now `gbm-v2:hist_gb`. Tags already stored in `classification_results` keep `gbm-v1:hist_gb`; re-replaying a run tags it with v2.
+- The artifact is retrained automatically on first use (`failure_classifier_v2.joblib`; artifacts are git-ignored).
+

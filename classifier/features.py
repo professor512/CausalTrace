@@ -99,6 +99,10 @@ def _feature_names() -> tuple:
     names += [
         "io_n_ungrounded_ids", "io_n_arg_contradictions", "io_n_shared_key_changes",
         "io_n_input_fields_ignored", "io_input_null_fraction",
+        # v2 (CT-4.4.2): renders a different decision than the one it received.
+        # The signature of a forced decision; without it, a forced decision that
+        # arrives without order data (two-fault runs) looked like truncation.
+        "io_decision_overridden",
     ]
     return tuple(names)
 
@@ -315,6 +319,8 @@ def node_features(trace: Mapping[str, Any], report: Mapping[str, Any]) -> list[d
         f["io_n_input_fields_ignored"] = float(ignored)
         in_values = list(inp.values())
         f["io_input_null_fraction"] = sum(v is None for v in in_values) / len(in_values) if in_values else 0.0
+        f["io_decision_overridden"] = _b(inp.get("decision") is not None and out.get("decision") is not None
+                                         and inp.get("decision") != out.get("decision"))
 
         rows.append({"node_id": node["node_id"], "agent_role": role,
                      "blame": f["causal_blame"], "features": f})

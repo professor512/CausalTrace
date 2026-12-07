@@ -4,6 +4,8 @@ CT-4.3 — run CausalTrace on the held-out evaluation dataset and write the metr
     python scripts/run_evaluation.py                          # reference corrector, all items (~20 s)
     python scripts/run_evaluation.py --corrector llm --rpm 8  # LLM corrector on the sample (needs GEMINI_API_KEY)
     python scripts/run_evaluation.py --corrector llm --limit 5
+    python scripts/run_evaluation.py --corrector llm --refined --rpm 12   # CT-4.4.1: prompt v2 on v1 misses + controls
+    python scripts/run_evaluation.py --timings                # also measure offline wall time (not committed)
 
 Writes docs/results/eval_v1_metrics.md (generated; includes the LLM-corrector
 section once data/eval/results/eval_v1_llm_corrector.jsonl exists) and
@@ -27,8 +29,12 @@ sys.path.insert(0, str(ROOT / "agents"))
 from evaluation.dataset import load_eval_items  # noqa: E402
 from evaluation.llm_corrector_eval import (  # noqa: E402
     DEFAULT_LLM_CORRECTOR_PATH,
+    DEFAULT_REFINED_PATH,
     RESULTS_DIR,
+    classify_v1,
+    key_of,
     load_results,
+    refined_targets,
     run_llm_corrector,
     select_sample,
 )
@@ -118,14 +124,17 @@ def render(s: dict, llm: list, ref_by_name: dict) -> str:
           f"the baseline alone on {v['baseline_only']}; exact McNemar p = {v['mcnemar_p']:.2g}.", ""]
 
     k = s["cost"]
+    timing_row = (f"| Seconds per run: mean / median / p95 / max | {k['seconds_mean']:.3f} / {k['seconds_median']:.3f} / "
+                  f"{k['seconds_p95']:.3f} / {k['seconds_max']:.3f} |" if "seconds_mean" in k else
+                  "| Seconds per run | milliseconds offline; not recorded here so this file only changes when "
+                  "results do (`--timings` measures it on your machine) |")
     L += ["## 4. Runtime and cost, reference corrector (CT-4.3.4)", "",
-          "Offline, no LLM; wall time on the machine that generated this file, so read it as relative.", "",
+          "Offline, no LLM.", "",
           "| Metric | Value |", "|---|---|",
-          f"| Runs | {k['runs']} |", f"| Seconds per run: mean / median / p95 / max | {k['seconds_mean']:.3f} / "
-          f"{k['seconds_median']:.3f} / {k['seconds_p95']:.3f} / {k['seconds_max']:.3f} |",
+          f"| Runs | {k['runs']} |", timing_row,
           f"| Corrections per run: mean / max | {k['corrections_mean']:.1f} / {k['corrections_max']} |",
           f"| Replays per run: mean | {k['replays_mean']:.2f} |", ""]
-    L += ["| Agents in the trace | Runs | Corrections (mean) |", "|---|---:|---:|"]
+    L += ["", "| Agents in the trace | Runs | Corrections (mean) |", "|---|---:|---:|"]
     L += [f"| {n} | {v['runs']} | {v['corrections_mean']:.1f} |" for n, v in k["by_trace_length"].items()]
 
     org = s["organic"]
@@ -188,7 +197,46 @@ def render(s: dict, llm: list, ref_by_name: dict) -> str:
             L += [f"- `{r.name}`: {'+'.join(r.expected_roots)} -> {r.verdict} {'+'.join(r.root_causes) or '-'}"
                   for r in misses[:25]]
             L.append("")
+    L += render_refined(load_results(DEFAULT_REFINED_PATH), llm)
     return "\n".join(L) + "\n"
+
+
+def render_refined(v2: list, v1: list) -> list:
+    """§6: CT-4.4.1 before/after on the same runs (v1 prompt vs v2 prompt)."""
+    L = ["## 6. Refinement: corrector prompt v2 (CT-4.4.1)", ""]
+    if not v2:
+        return L + ["Not run yet: `python scripts/run_evaluation.py --corrector llm --refined --rpm 12`.", ""]
+    before = {key_of(r): r for r in v1}
+    pairs = [(before[key_of(r)], r) for r in v2 if key_of(r) in before]
+    groups = {g: [(a, b) for a, b in pairs if classify_v1(a) == g] for g in ("miss", "shared", "hit")}
+    L += ["Prompt v2 gives the corrector read-only access to the data an agent reads (the order record for the "
+          "tool caller) and forbids compensating for a faulty input. Same runs, v1 prompt -> v2 prompt.", "",
+          "| v1 group | Runs | Top-1 v1 -> v2 | Exact v1 -> v2 | Shared blame v1 -> v2 | No attribution v1 -> v2 |",
+          "|---|---:|---|---|---|---|"]
+    for g, ps in groups.items():
+        if not ps:
+            continue
+        def n(f, side):
+            return sum(f(x if side == 0 else y) for x, y in ps)
+        top1 = lambda r: r["primary"] in r["expected_roots"]  # noqa: E731
+        exact = lambda r: r["verdict"] == r["expected_verdict"] and sorted(r["root_causes"]) == sorted(r["expected_roots"])  # noqa: E731
+        shared = lambda r: top1(r) and len(r["root_causes"]) > len(r["expected_roots"])  # noqa: E731
+        none_ = lambda r: r["verdict"] in ("unattributed", "inconclusive")  # noqa: E731
+        L.append(f"| {g} | {len(ps)} | {n(top1, 0)} -> {n(top1, 1)} | {n(exact, 0)} -> {n(exact, 1)} | "
+                 f"{n(shared, 0)} -> {n(shared, 1)} | {n(none_, 0)} -> {n(none_, 1)} |")
+    t1 = lambda r: r["primary"] in r["expected_roots"]  # noqa: E731
+    better = sum(not t1(a) and t1(b) for a, b in pairs)
+    worse = sum(t1(a) and not t1(b) for a, b in pairs)
+    p = mcnemar_p(better, worse)
+    L += ["", f"Top-1 changes: {better} fixed, {worse} broken (McNemar p = {'—' if p is None else f'{p:.2g}'}).", ""]
+    changed = [(a, b) for a, b in pairs if (a["verdict"], sorted(a["root_causes"])) != (b["verdict"], sorted(b["root_causes"]))]
+    if changed:
+        L += ["Runs whose result changed (expected -> v1 -> v2):", ""]
+        L += [f"- `{b['name']}` ({b['source']}): {'+'.join(b['expected_roots'])} -> {a['verdict']} "
+              f"{'+'.join(a['root_causes']) or '-'} -> {b['verdict']} {'+'.join(b['root_causes']) or '-'}"
+              for a, b in changed]
+        L.append("")
+    return L
 
 
 def main(argv=None) -> int:
@@ -196,6 +244,9 @@ def main(argv=None) -> int:
     ap.add_argument("--corrector", choices=("reference", "llm"), default="reference")
     ap.add_argument("--rpm", type=float, default=0.0, help="llm: at most this many Gemini calls per minute")
     ap.add_argument("--limit", type=int, default=None, help="llm: run at most this many items now")
+    ap.add_argument("--refined", action="store_true",
+                    help="llm: re-run the v1 misses, shared-blame runs and a control group with corrector prompt v2")
+    ap.add_argument("--timings", action="store_true", help="measure offline wall time (printed; not committed)")
     args = ap.parse_args(argv)
 
     items = load_eval_items()
@@ -211,16 +262,29 @@ def main(argv=None) -> int:
         from causal_engine.llm_corrector import LLMCorrector
 
         paced = PacedClient(client, args.rpm)
-        counts = run_llm_corrector(items, llm_records, paced, limit=args.limit,
-                                   corrector_factory=lambda: LLMCorrector(paced))
-        print(f"done: {counts} -> {DEFAULT_LLM_CORRECTOR_PATH.relative_to(ROOT)} (Gemini calls: {paced.calls}, "
-              f"retries: {paced.retries})")
-        chosen, recs = select_sample(items, llm_records)
-        print(f"sample: {len(load_results())} of {len(chosen) + len(recs)} finished")
+        out_path, only = DEFAULT_LLM_CORRECTOR_PATH, None
+        if args.refined:
+            previous = load_results(DEFAULT_LLM_CORRECTOR_PATH)
+            if not previous:
+                print("the v1 LLM-corrector results are needed first", file=sys.stderr)
+                return 2
+            out_path, only = DEFAULT_REFINED_PATH, set(refined_targets(previous))
+        counts = run_llm_corrector(items, llm_records, paced, out_path, limit=args.limit,
+                                   corrector_factory=lambda: LLMCorrector(paced), only=only)
+        print(f"done: {counts} -> {out_path.relative_to(ROOT)} (Gemini calls: {paced.calls}, retries: {paced.retries})")
+        if only is None:
+            chosen, recs = select_sample(items, llm_records)
+            print(f"sample: {len(load_results(out_path))} of {len(chosen) + len(recs)} finished")
+        else:
+            print(f"refined re-run: {len(load_results(out_path))} of {len(only)} finished")
 
     print("running the reference corrector on every item ...")
     results = evaluate(items) + evaluate_llm_records(llm_records)
-    s = summarize(results)
+    s = summarize(results, timings=False)  # committed files: no wall-clock numbers
+    if args.timings:
+        k = summarize(results)["cost"]
+        print(f"offline seconds per run (this machine; not written): mean {k['seconds_mean']:.4f}, "
+              f"median {k['seconds_median']:.4f}, p95 {k['seconds_p95']:.4f}")
     ref_by_name = {r.name: r for r in results}
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     SUMMARY_PATH.write_text(json.dumps(s, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")

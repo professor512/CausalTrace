@@ -121,7 +121,7 @@ def _role_spec(role: str) -> str:
             "Call exactly one mock tool for the order the planner identified:\n"
             "  - get_order_status(order_id: string) for order_status / return_eligibility\n"
             "  - issue_refund(order_id: string, amount: number) for refund; amount is the "
-            "order total as a plain number\n"
+            "order's order_total (from the order record you read, shown below) as a plain number\n"
             "Use the order_id from your input — never a different one. result and error "
             "are filled in by actually executing the call; you may leave them null."
         )
@@ -132,6 +132,9 @@ def _role_spec(role: str) -> str:
         return (
             f"Apply the business rubric. Today's date is {FIXTURE_TODAY}. Return windows "
             f"by policy category (days): {_RETURN_WINDOW_DAYS} (gift_card = non-returnable). "
+            "The window to apply is the one for the policy `category` IN YOUR INPUT, even if "
+            "the item seems to belong to another category: choosing the policy is the "
+            "retriever's job, not yours (CT-4.4.1). "
             "return_eligibility: days_since_order = today - order_date; eligible iff "
             "days_since_order <= window. refund: refund_confirmed iff the tool returned a "
             "numeric refund_amount equal to the order total, else refund_mismatch. "
@@ -146,7 +149,10 @@ def _role_spec(role: str) -> str:
             f'"{_ELIGIBLE_TEXT}" (decision eligible) or "{_NOT_ELIGIBLE_TEXT}" '
             "(decision not_eligible). For a refund_confirmed decision, confirmation copies "
             "order_id, refund_amount, confirmation_id, status from the tool result; "
-            "otherwise confirmation is null. Do not invent facts."
+            "otherwise confirmation is null. Do not invent facts. If your input lacks what "
+            "the reply needs (no decision, no tool result, an unknown query type), reply as "
+            "the pipeline does when it cannot help; never answer the customer's question "
+            "yourself from the query text."
         )
     return "Produce the output a correct agent in this role would produce."
 
@@ -157,8 +163,10 @@ for the query below was judged INCORRECT. You are examining ONE agent: the {role
 This agent may or may not be responsible.
 
 Your job: output what a CORRECT {role} would have produced GIVEN THE INPUT IT RECEIVED. \
-Fix only this agent's own mistakes; do not compensate for errors in its input. If the \
-original output is already correct for this input, return it unchanged.
+Fix only this agent's own mistakes; do not compensate for errors in its input. Use only \
+facts present in its input (and in the data it reads, if shown below); never fill a gap \
+with your own knowledge of the item, the policy or the business. If the original output \
+is already correct for this input, return it unchanged.
 
 Role specification:
 {spec}
@@ -167,7 +175,7 @@ Customer query: {query}
 
 Agent input (JSON):
 {input}
-
+{reads}
 Agent's original output (JSON):
 {output}
 
@@ -269,14 +277,50 @@ def _strip_fences(text: str) -> str:
     return t.strip()
 
 
+PROMPT_VERSION = "corrector-v2"  # v2 (CT-4.4.1): read-only data access, no-compensation rules
+
+
+def read_only_context(role: str, node_input: dict) -> Optional[dict]:
+    """Data the agent itself reads while working, repeated read-only (CT-4.4.1).
+
+    A correct output can depend on state the agent reads but does not record
+    in its input: the tool caller looks up the order record (the refund
+    amount is its `order_total`). A corrector that sees only the input must
+    guess such values. Here the same read is done again, with no side
+    effects, for the id the agent was given by its upstream input, never
+    for anything taken from the faulty output, so it reveals nothing about
+    the fault.
+    """
+    if role != "tool_caller":
+        return None
+    from tool_caller import OrderNotFoundError, lookup_order
+
+    order_id = (node_input or {}).get("order_id")
+    if order_id is None:
+        return None
+    try:
+        return {"order_record": dict(lookup_order(order_id))}
+    except OrderNotFoundError as exc:
+        return {"order_record": None, "lookup_error": str(exc)}
+
+
+_READS = """
+Data this agent reads while working (looked up again now, read-only, for the order id in \
+its input):
+{data}
+"""
+
+
 def build_prompt(node: dict) -> str:
     role = node["agent_role"]
     shown_input = strip_injection_hooks(node["input"])
+    reads = read_only_context(role, node["input"])
     return _PROMPT.format(
         role=role,
         spec=_role_spec(role),
         query=_query_of(node["input"]),
         input=json.dumps(shown_input, indent=2, sort_keys=True),
+        reads=_READS.format(data=json.dumps(reads, indent=2, sort_keys=True, default=str)) if reads else "",
         output=json.dumps(node["output"], indent=2, sort_keys=True),
         schema=json.dumps(node.get("expected_output_schema") or {}, indent=2),
     )
