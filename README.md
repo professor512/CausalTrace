@@ -217,6 +217,7 @@ to `langchain==0.3.30` instead — just log that decision too.
 - [Project Schedule & Progress Tracker](./docs/CausalTrace_Project_Schedule.md) — single source of truth for scope, task IDs, and status
 - [Docker Guide](./docs/DOCKER_GUIDE.md) — the containers, everyday commands, troubleshooting
 - [Dashboard](./docs/CausalTrace_Dashboard.md) — the three screens and how they're built
+- [Phase 3 milestone demo](./docs/CausalTrace_Phase3_Milestone_Demo.md) — the full flow in the dashboard, with a 5-minute script
 - Architecture doc — coming in `CT-0.4.2` (`docs/architecture.md`)
 - Literature review & differentiation table — coming in `CT-0.3.9` (`docs/literature-review.md`)
 
