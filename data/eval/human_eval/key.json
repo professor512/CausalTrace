@@ -1,0 +1,338 @@
+{
+ "B01": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1055:e0:planner.force_query_type=policy_question",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B02": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:order_status:1061:e0:executor.drop_context_fields=tool_result-tool_error",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B03": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1055:e3:planner.force_query_type=order_status+retriever.force_policy_id=standard_30_day",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B04": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:order_status:1061:e0:tool_caller.force_order_id=1016+executor.drop_context_fields=tool_result-tool_error",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "joint_cause"
+ },
+ "B05": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1055:e1:tool_caller.force_amount=USD_89.99",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B06": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1042:e1:tool_caller.force_amount=48.99",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B07": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1061:e0:planner.force_query_type=order_status+retriever.force_policy_id=standard_30_day",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B08": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:order_status:1061:e0:executor.drop_context_fields=tool_result-tool_error",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B09": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1055:e3:retriever.force_policy_id=standard_30_day",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B10": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1055:e2:retriever.force_policy_id=standard_30_day+executor.force_decision=refund_confirmed",
+  "model_used": null,
+  "verdict": "joint_cause"
+ },
+ "B11": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1073:e2:retriever.force_policy_id=standard_30_day+critic.truncate_fields=status",
+  "model_used": null,
+  "verdict": "not_failed"
+ },
+ "B12": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1061:e3:planner.force_query_type=unknown",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B13": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1055:e0:planner.force_query_type=policy_question",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B14": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:policy_question:gift_card:e0:golden",
+  "model_used": null,
+  "verdict": "not_failed"
+ },
+ "B15": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1099:e0:critic.truncate_fields=refund_amount-order_id",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B16": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1055:e1:planner.force_query_type=policy_question",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B17": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:policy_question:standard:e0:retriever.force_policy_id=gift_cards_non_returnable",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B18": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1042:e3:tool_caller.force_order_id=1024",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B19": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1042:e0:tool_caller.force_amount=49.99_",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B20": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1061:e3:executor.drop_context_fields=decision-category",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B21": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1055:e2:retriever.force_policy_id=standard_30_day+executor.force_decision=refund_confirmed",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "joint_cause"
+ },
+ "B22": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1042:e1:planner.force_query_type=order_status+retriever.force_policy_id=electronics_14_day",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B23": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1055:e1:planner.force_query_type=policy_question",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B24": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1055:e3:retriever.force_policy_id=standard_30_day",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B25": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1055:e1:tool_caller.force_amount=USD_89.99",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B26": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1042:e3:golden",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "not_failed"
+ },
+ "B27": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:order_status:1061:e0:tool_caller.force_order_id=1016+executor.drop_context_fields=tool_result-tool_error",
+  "model_used": null,
+  "verdict": "joint_cause"
+ },
+ "B28": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1061:e0:retriever.force_policy_id=standard_30_day",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "not_failed"
+ },
+ "B29": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1042:e0:tool_caller.force_amount=49.99_",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B30": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1061:e0:planner.force_query_type=order_status+retriever.force_policy_id=standard_30_day",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B31": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1099:e1:tool_caller.force_order_id=10990",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B32": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1055:e3:planner.force_query_type=order_status+retriever.force_policy_id=standard_30_day",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B33": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1099:e0:critic.truncate_fields=refund_amount-order_id",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B34": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:policy_question:standard:e0:retriever.force_policy_id=gift_cards_non_returnable",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B35": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1042:e1:planner.force_query_type=order_status+retriever.force_policy_id=electronics_14_day",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B36": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1042:e1:tool_caller.force_amount=48.99",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B37": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1042:e2:retriever.force_policy_id=gift_cards_non_returnable",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B38": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1042:e2:retriever.force_policy_id=gift_cards_non_returnable",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B39": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:policy_question:gift_card:e0:golden",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "not_failed"
+ },
+ "B40": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1073:e2:retriever.force_policy_id=standard_30_day+critic.truncate_fields=status",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "not_failed"
+ },
+ "B41": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1042:e3:tool_caller.force_order_id=1024",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B42": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1061:e3:planner.force_query_type=unknown",
+  "model_used": null,
+  "verdict": "root_cause"
+ },
+ "B43": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1042:e1:tool_caller.force_amount=USD_49.99",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B44": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:refund:1099:e1:tool_caller.force_order_id=10990",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B45": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1042:e3:golden",
+  "model_used": null,
+  "verdict": "not_failed"
+ },
+ "B46": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:return_eligibility:1061:e0:retriever.force_policy_id=standard_30_day",
+  "model_used": null,
+  "verdict": "not_failed"
+ },
+ "B47": {
+  "fallback": false,
+  "generator": "llm",
+  "item": "eval:return_eligibility:1061:e3:executor.drop_context_fields=decision-category",
+  "model_used": "gemini-3.5-flash-lite",
+  "verdict": "root_cause"
+ },
+ "B48": {
+  "fallback": false,
+  "generator": "template",
+  "item": "eval:refund:1042:e1:tool_caller.force_amount=USD_49.99",
+  "model_used": null,
+  "verdict": "root_cause"
+ }
+}

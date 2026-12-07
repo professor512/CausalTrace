@@ -81,7 +81,7 @@ Offline, no LLM; wall time on the machine that generated this file, so read it a
 | Metric | Value |
 |---|---|
 | Runs | 670 |
-| Seconds per run: mean / median / p95 / max | 0.020 / 0.016 / 0.028 / 1.438 |
+| Seconds per run: mean / median / p95 / max | 0.021 / 0.020 / 0.037 / 0.075 |
 | Corrections per run: mean / max | 4.9 / 18 |
 | Replays per run: mean | 1.02 |
 
@@ -98,5 +98,44 @@ Top-1 100.0% (30/30; 88.6%–100.0%), exact 100.0% (30/30; 88.6%–100.0%), fals
 
 ## 5. LLM corrector, the method (CT-4.3.1, 4.3.4)
 
-Not run yet: `python scripts/run_evaluation.py --corrector llm --rpm 8`.
+81 runs (46 sampled dataset items, 5 organic, 30 recorded LLM traces).
+
+| Set | Top-1 | Exact | False alarm | Unattributed / inconclusive |
+|---|---|---|---|---|
+| Sampled dataset items | 92.1% (35/38; 79.2%–97.3%) | 76.3% (29/38; 60.8%–87.0%) | 0.0% (0/8; 0.0%–32.4%) | 2 |
+| Organic failures | 100.0% (5/5; 56.6%–100.0%) | 40.0% (2/5; 11.8%–76.9%) | — | 0 |
+| LLM-agent traces | 73.3% (22/30; 55.6%–85.8%) | 63.3% (19/30; 45.5%–78.1%) | — | 6 |
+
+Same items, reference vs LLM corrector, top-1: 100.0% (38/38; 90.8%–100.0%) vs 92.1% (35/38; 79.2%–97.3%) (McNemar p = 0.25).
+
+| Group | Top-1 | Exact |
+|---|---|---|
+| context_truncation | 100.0% (6/6; 61.0%–100.0%) | 100.0% (6/6; 61.0%–100.0%) |
+| hallucinated_tool_arg | 50.0% (3/6; 18.8%–81.2%) | 50.0% (3/6; 18.8%–81.2%) |
+| multi | 100.0% (8/8; 67.6%–100.0%) | 100.0% (8/8; 67.6%–100.0%) |
+| other | 100.0% (6/6; 61.0%–100.0%) | 83.3% (5/6; 43.6%–97.0%) |
+| schema_mismatch | 100.0% (6/6; 61.0%–100.0%) | 100.0% (6/6; 61.0%–100.0%) |
+| stale_retrieval | 100.0% (6/6; 61.0%–100.0%) | 16.7% (1/6; 3.0%–56.4%) |
+
+Classifier on LLM-corrector reports (conditional): 100.0% (61/61; 94.1%–100.0%), macro-F1 1.000.
+
+| Cost (LLM corrector) | Value |
+|---|---|
+| Seconds per run: mean / median / p95 | 28.8 / 24.9 / 70.0 |
+| Corrections per run: mean / max | 5.4 / 14 |
+| Tokens per run: mean (total) | 4738 (383752) |
+
+Misses (expected root -> CausalTrace):
+
+- `eval:refund:1042:e1:tool_caller.force_order_id=1024`: tool_caller -> unattributed -
+- `eval:refund:1055:e0:tool_caller.force_amount=179.98`: tool_caller -> root_cause critic
+- `eval:refund:1099:e0:tool_caller.force_order_id=10990`: tool_caller -> unattributed -
+- `eval:refund:1088:e1:tool_caller.force_amount=1.0`: tool_caller -> root_cause critic
+- `eval:refund:1042:e0:tool_caller.force_order_id=10420`: tool_caller -> unattributed -
+- `eval:refund:1099:e1:tool_caller.force_amount=approx._34.50`: tool_caller -> unattributed -
+- `eval:refund:1042:e0:critic.truncate_fields=refund_amount-order_id`: critic -> unattributed -
+- `eval:refund:1088:e1:tool_caller.force_order_id=1081`: tool_caller -> unattributed -
+- `eval:refund:1042:e1:tool_caller.force_amount=1.0`: tool_caller -> root_cause critic
+- `eval:refund:1088:e0:tool_caller.force_order_id=10880`: tool_caller -> unattributed -
+- `eval:refund:1055:e1:tool_caller.force_amount=approx._89.99`: tool_caller -> unattributed -
 
