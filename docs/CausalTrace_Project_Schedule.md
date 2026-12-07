@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 81% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring; 4.4.1, 4.4.2 done; 4.4.3 waits for 4.3.3; 4.5.2–4.5.4 done, 4.5.1 bug bash with the team: 21/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 88% (all done except team items: 4.3.3 blind scoring → 4.4.3, 4.5.1 bug bash; 4.2.2 skipped: 23/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -415,10 +415,10 @@ section's.
   Status: Done | Owner: | Notes: docs/CausalTrace_Error_Handling.md. Fixed: replays touched by a provider outage were stored as results → refused (503, nothing saved); LLM runs whose agents fell back were stored as LLM runs → refused; malformed traces crashed (500) → validate_trace, 422 with the problems listed; no time limit → per-request budgets (504). Quota/key stops → 503; explanations fall back to the template with the reason. Also corrector prompt v3: critic gets the order record for refunds (leftover from 4.4.1; LLM measurement pending, with 4.4.3)
 
 ### 4.6 Phase 4 Wrap-up
-- [ ] `CT-4.6.1` 📄 Write up evaluation results as an internal report (becomes the paper's Results section skeleton)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.6.2` Milestone demo: full 3-screen flow including drill-down, with real evaluation numbers to cite
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-4.6.1` 📄 Write up evaluation results as an internal report (becomes the paper's Results section skeleton)
+  Status: Done | Owner: | Notes: docs/CausalTrace_Phase4_Evaluation_Report.md: draft abstract sentences, RQ1–RQ6, setup, Tables 1–8 (all numbers from the generated eval_v1_metrics.md), findings F1–F4, threats to validity, planned figures, open items before the paper (human eval Table 8; fresh LLM-corrector sample with prompt v3)
+- [x] `CT-4.6.2` Milestone demo: full 3-screen flow including drill-down, with real evaluation numbers to cite
+  Status: Done | Owner: | Notes: docs/CausalTrace_Phase4_Milestone_Demo.md + scripts/phase4_demo.py: prepares the run list, rehearses the live replay and checks Screen 3 (blamed + mechanism + propagation + fix), prints the numbers to cite read from the generated metrics file (exit 1 if a row is missing); CI Stack job runs --rehearse on every PR
 
 ---
 
