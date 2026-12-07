@@ -15,6 +15,8 @@ from api.deps import get_session
 from api.explain_service import ExplainRequestError, NoReplayError, explain_run
 from api.replay_service import ReplayRequestError, replay_run
 from api.schemas import (
+    AgentDrilldown,
+    AgentRole,
     ExplainCreate,
     ExplanationList,
     ExplanationOut,
@@ -32,6 +34,8 @@ from api.schemas import (
 )
 from api.services import LLMUnavailableError, execute_run
 from causal_engine.correctness import check_correctness
+from drilldown import build_drilldown
+from drilldown.view import AgentNotInRunError
 
 router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_api_key)])
 
@@ -286,4 +290,38 @@ def get_run_explanation(run_id: UUID, explanation_id: UUID, session: Session = D
     try:
         return load_explanation(session, str(run_id), str(explanation_id))
     except ExplanationNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# ---------------------------------------------------------------------
+# CT-4.1 — agent drill-down (Screen 3)
+# ---------------------------------------------------------------------
+@router.get("/{run_id}/agents/{role}", response_model=AgentDrilldown)
+def get_agent(
+    run_id: UUID,
+    role: AgentRole,
+    replay_batch_id: Optional[UUID] = Query(None, description="default: the run's newest replay"),
+    session: Session = Depends(get_session),
+):
+    """One agent of a run: its input and output, metadata, and (once the run
+    has been replayed) the corrected output side by side, why the wrong
+    output was produced, how the correction propagates downstream and a
+    suggested fix, all computed from recorded values (drilldown/)."""
+    try:
+        detail = _detail(session, str(run_id))
+        if replay_batch_id is None:
+            items, _ = list_replay_batches(session, str(run_id), limit=1)
+            batch_id = items[0]["replay_batch_id"] if items else None
+        else:
+            batch_id = str(replay_batch_id)
+        batch = load_replay_batch(session, str(run_id), batch_id) if batch_id else None
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    except ReplayBatchNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    data = detail.model_dump(mode="json")
+    trace = {"run_id": data["run_id"], "nodes": data["nodes"], "edges": data["edges"]}
+    try:
+        return build_drilldown(trace, data, batch, role)
+    except AgentNotInRunError as exc:
         raise HTTPException(404, str(exc)) from exc

@@ -55,11 +55,13 @@ src/
   theme/              tokens.css (CSS variables), tokens.js (same values for D3), base.css
   components/         AppShell, ApiStatus, Card, Pill, BlameLegend, States (Loading, ErrorState),
                       RunsTable, FilterBar, Pagination (Screen 1),
-                      FlowBar, BlameTable, RootCauseCard (Screen 2)
-  pages/              RunListPage (/), RunDetailPage (/runs/:runId), AgentPage (/runs/:runId/agents/:role, stub),
+                      FlowBar, BlameTable, RootCauseCard (Screen 2),
+                      AgentDrilldown (Screen 3 sections), JsonView (JSON with highlighted paths)
+  pages/              RunListPage (/), RunDetailPage (/runs/:runId), AgentPage (/runs/:runId/agents/:role),
                       NotFoundPage
   lib/format.js       durations, timestamps, ids, status and failure-type labels
   lib/runQuery.js     trace-list filters/sort/page: URL <-> state <-> GET /runs params
   lib/dagLayout.js    left-to-right DAG layout for the flow bar
   lib/flow.js         Screen 2 view model: trace nodes + replay batch -> colours, labels, verdict
+  lib/drilldown.js    Screen 3 helpers: JSON lines with highlights, ?batch= / ?agent= URL state, labels
 ```

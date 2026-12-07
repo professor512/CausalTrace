@@ -97,6 +97,8 @@ class NodeBlameOut(BaseModel):
     replayed_final_output: Optional[dict] = None
     model_used: Optional[str] = None
     errors: list[str] = []
+    # CT-4.1.5: {"reexecuted": [...], "skipped": [...], "outputs": {role: output}}; absent on pre-4.1 batches
+    replayed_downstream: Optional[dict] = None
     replay_id: Optional[str] = None  # the replay_results row (None if the node was never tested)
     # CT-3.1.7: failure-type tag (blamed nodes only; None elsewhere or when not classified)
     predicted_failure_type: Optional[FailureTypeFilter] = None
@@ -187,3 +189,30 @@ class ExplanationList(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+# ---------------------------------------------------------------------
+# CT-4.1 — agent drill-down (Screen 3); shape documented in drilldown/view.py
+# ---------------------------------------------------------------------
+AgentRole = Literal["planner", "retriever", "tool_caller", "critic", "executor"]
+DrilldownStatus = Literal["not_replayed", "not_tested", "correction_failed", "unchanged", "blamed",
+                          "changed_not_blamed"]
+
+
+class AgentDrilldown(BaseModel):
+    run: dict
+    replay: Optional[dict] = None          # the batch shown (newest by default); None before any replay
+    agents: list[dict]                     # every agent of the run, for navigation
+    role_order: list[str]
+    agent: dict                            # role, node_id, input, harness_fields, output, tool_calls, metadata
+    status: DrilldownStatus
+    status_text: str
+    blame: Optional[dict] = None
+    compared_output: Optional[dict] = None  # what the corrected output is compared with
+    comparison: Optional[Literal["recorded", "upstream_repaired"]] = None
+    corrected_output: Optional[dict] = None
+    correction_source: Optional[Literal["single", "joint"]] = None
+    diff: list[dict]
+    mechanism: Optional[dict] = None       # CT-4.1.4
+    propagation: Optional[dict] = None     # CT-4.1.5
+    fix: Optional[dict] = None             # CT-4.1.6

@@ -46,7 +46,7 @@ function Explanation({ explanation }) {
 }
 
 // Screen 2 root-cause card (CT-3.5.3), below the flow bar.
-export default function RootCauseCard({ runId, run, batch, summary, nodes, explanation, explain }) {
+export default function RootCauseCard({ runId, run, batch, summary, nodes, explanation, explain, agentHref }) {
   const roots = nodes.filter((n) => n.isRoot)
   const primary = nodes.find((n) => n.isPrimary)
   const answer = run.final_output?.response_text
@@ -111,8 +111,8 @@ export default function RootCauseCard({ runId, run, batch, summary, nodes, expla
 
       {primary && (
         <div>
-          <Link to={paths.agent(runId, primary.role)} className="ct-button">
-            View {roleLabel(primary.role)} inputs →
+          <Link to={agentHref ? agentHref(primary.role) : paths.agent(runId, primary.role)} className="ct-button">
+            See why the {roleLabel(primary.role)} failed →
           </Link>
         </div>
       )}

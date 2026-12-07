@@ -302,7 +302,10 @@ def _progressive_repair(td, corrector, test_case, agents, llm_client, skip: Opti
         cost.suppressed_side_effects += len(replay.sandbox.suppressed_side_effects)
         cur = replay.trace.to_dict()
         repaired.append(role)
-        steps.append({"role": role, "action": "corrected", "changed_fields": iv.changed_fields})
+        # CT-4.1: the corrected output itself, so the drill-down can show a
+        # joint-cause agent's correction (it changes nothing on its own)
+        steps.append({"role": role, "action": "corrected", "changed_fields": iv.changed_fields,
+                      "output_before": node["output"], "corrected_output": iv.corrected_output})
     fixed = _is_correct(get_node(cur, "executor")["output"], test_case)
     return repaired, fixed, steps
 
@@ -379,6 +382,11 @@ class NodeBlame:
     model_used: Optional[str]
     replayed_final_output: Optional[dict] = None  # counterfactual final answer (representative trial)
     errors: list = field(default_factory=list)
+    # CT-4.1.5: what the representative trial's replay did downstream:
+    # {"reexecuted": [roles], "skipped": [roles], "outputs": {role: output}}
+    # (outputs of the re-executed agents in the counterfactual run). {} when
+    # the correction changed nothing (no replay ran); None when no valid trial.
+    replayed_downstream: Optional[dict] = None
     # CT-3.1.7: set by classifier.tagging.tag_report on blamed nodes; None
     # until a classifier has run (the causal engine never imports Layer 3).
     predicted_failure_type: Optional[str] = None
@@ -463,6 +471,26 @@ class BlameReport:
         }
 
 
+def _downstream_of(trial: Optional[Trial]) -> Optional[dict]:
+    """CT-4.1.5: the counterfactual outputs of the agents a trial re-ran."""
+    if trial is None:
+        return None
+    if trial.replay is None:  # identity correction: nothing was replayed
+        return {}
+    replay = trial.replay
+    rerun = set(replay.reexecuted_roles)
+    outputs = {
+        n["agent_role"]: n["output"]
+        for n in replay.trace.to_dict()["nodes"]
+        if n["agent_role"] in rerun
+    }
+    return {
+        "reexecuted": list(replay.reexecuted_roles),
+        "skipped": list(replay.skipped_roles),
+        "outputs": outputs,
+    }
+
+
 def _add_usage(total: Optional[dict], new: Optional[dict]) -> Optional[dict]:
     if not new:
         return total
@@ -525,6 +553,7 @@ def score_trace(
             model_used=rep.model_used if rep else None,
             replayed_final_output=rep.final_output if rep else None,
             errors=[t.error for t in ev.trials if t.error],
+            replayed_downstream=_downstream_of(rep),
         ))
 
     if joint is not None:

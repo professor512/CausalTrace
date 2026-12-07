@@ -61,6 +61,7 @@ services:
       - ./causal_engine:/app/causal_engine
       - ./classifier:/app/classifier
       - ./explain:/app/explain
+      - ./drilldown:/app/drilldown
       - ./data/failure_classifier:/app/data/failure_classifier
     depends_on:
       postgres:

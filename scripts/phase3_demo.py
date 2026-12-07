@@ -187,10 +187,12 @@ def walkthrough(stack: Stack, hero: Prepared, others: list[Prepared]) -> list[tu
          "'Use template (no LLM)' (or 'Generate explanation' if GEMINI_API_KEY is set), then open Evidence.",
          "The explanation is generated only from the replay results, and every sentence cites the facts "
          "it uses. Nothing here is guessed from the logs."),
-        ("6  Drill into the agent (Screen 3 preview)",
-         "Click 'View retriever inputs ->'. Show the recorded input and output (the 30-day policy). Back.",
-         "From the verdict you can go straight to the evidence in the trace. The full drill-down "
-         "with the corrected output side by side comes in Phase 4."),
+        ("6  Drill into the agent (Screen 3)",
+         "Click 'See why the retriever failed ->'. Point at 'Wrong document retrieved' and its evidence, "
+         "the actual vs corrected output, then click 'Trace downstream effect' and 'Suggest a fix'. Back.",
+         "From the verdict you go straight to the evidence: the electronics policy matches the query better "
+         "but the 30-day one was returned, and you can watch the corrected document flip the critic's "
+         "decision and the final answer."),
     ]
     if joint:
         steps.append((

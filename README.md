@@ -122,6 +122,7 @@ instrumentation/    # Agent-call wrapping, DAG construction
 causal_engine/      # Counterfactual replay + blame scoring
 classifier/          # Failure-type classifier
 explain/            # Explanation generator
+drilldown/          # Agent drill-down: why an agent failed, downstream effect, suggested fix (Screen 3)
 api/                # FastAPI application
 dashboard/          # React frontend
 tests/
