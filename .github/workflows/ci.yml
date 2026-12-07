@@ -128,8 +128,8 @@ jobs:
       - name: Smoke test
         run: python3 scripts/smoke_stack.py
 
-      - name: Phase 3 milestone demo (prepare + rehearse, CT-3.7.1)
-        run: python3 scripts/phase3_demo.py --rehearse
+      - name: Phase 4 milestone demo (prepare + rehearse live step and Screen 3, CT-4.6.2)
+        run: python3 scripts/phase4_demo.py --rehearse
 
       - name: No API key in the container logs (CT-4.5.3)
         run: |
