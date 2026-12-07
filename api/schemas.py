@@ -10,6 +10,8 @@ FailureTypeFilter = Literal[
     "hallucinated_tool_arg", "schema_mismatch", "stale_retrieval", "context_truncation", "other"
 ]
 RunStatus = Literal["pending", "running", "completed", "failed"]
+RunSort = Literal["started_at", "duration_ms"]  # CT-3.4.3: GET /runs ?sort=
+SortOrder = Literal["asc", "desc"]
 
 
 class RunCreate(BaseModel):
@@ -40,6 +42,7 @@ class RunSummary(BaseModel):
     completed_at: Optional[datetime] = None
     duration_ms: Optional[int] = None
     created_by: str
+    test_case_name: Optional[str] = None  # CT-3.4.1: joined from test_cases (None for ad-hoc runs)
 
 
 class RunDetail(RunSummary):

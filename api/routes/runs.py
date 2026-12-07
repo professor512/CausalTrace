@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -24,8 +25,10 @@ from api.schemas import (
     RunCreate,
     RunDetail,
     RunList,
+    RunSort,
     RunStatus,
     RunSummary,
+    SortOrder,
 )
 from api.services import LLMUnavailableError, execute_run
 from causal_engine.correctness import check_correctness
@@ -33,11 +36,28 @@ from causal_engine.correctness import check_correctness
 router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_api_key)])
 
 
+def _summary(run: Run, test_case_name: Optional[str]) -> RunSummary:
+    return RunSummary.model_validate(run).model_copy(update={"test_case_name": test_case_name})
+
+
+def _test_case_name(session: Session, run: Run) -> Optional[str]:
+    if run.test_case_id is None:
+        return None
+    return session.scalar(select(TestCase.name).where(TestCase.test_case_id == run.test_case_id))
+
+
 def _detail(session: Session, run_id: str) -> RunDetail:
     trace = load_trace_dict(session, run_id)  # raises RunNotFoundError
     run = session.get(Run, run_id)
-    data = RunSummary.model_validate(run).model_dump()
+    data = _summary(run, _test_case_name(session, run)).model_dump()
     return RunDetail(**data, final_output=run.final_output, nodes=trace["nodes"], edges=trace["edges"])
+
+
+def _utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Query datetimes without an offset are read as UTC."""
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
 
 
 def _resolve_test_case(session: Session, body: RunCreate) -> Optional[TestCase]:
@@ -102,22 +122,51 @@ def create_run(
 def list_runs(
     status: Optional[RunStatus] = None,
     injected_failure_type: Optional[FailureTypeFilter] = None,
+    is_correct: Optional[bool] = None,
+    started_from: Optional[datetime] = None,
+    started_to: Optional[datetime] = None,
+    sort: RunSort = "started_at",
+    order: SortOrder = "desc",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
 ):
-    """CT-1.4.3: newest first; filters match the indexed columns."""
-    stmt = select(Run)
+    """CT-1.4.3: newest first; filters match the indexed columns.
+
+    CT-3.4.3 (all optional; the defaults keep the original behaviour):
+    `is_correct` filters by outcome; `started_from` (inclusive) /
+    `started_to` (exclusive) bound `started_at`, read as UTC without an
+    offset; `sort` = started_at | duration_ms, `order` = asc | desc, runs
+    without a duration last, ties broken by newest then run_id. Each item
+    carries its `test_case_name`."""
+    started_from, started_to = _utc(started_from), _utc(started_to)
+    if started_from and started_to and started_from >= started_to:
+        raise HTTPException(422, "started_from must be earlier than started_to")
+    filters = []
     if status:
-        stmt = stmt.where(Run.status == status)
+        filters.append(Run.status == status)
     if injected_failure_type:
-        stmt = stmt.where(Run.injected_failure_type == injected_failure_type)
-    total = session.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = session.scalars(
-        stmt.order_by(Run.started_at.desc(), Run.run_id).limit(limit).offset(offset)
+        filters.append(Run.injected_failure_type == injected_failure_type)
+    if is_correct is not None:
+        filters.append(Run.is_correct.is_(is_correct))
+    if started_from:
+        filters.append(Run.started_at >= started_from)
+    if started_to:
+        filters.append(Run.started_at < started_to)
+
+    total = session.scalar(select(func.count()).select_from(Run).where(*filters))
+    column = Run.duration_ms if sort == "duration_ms" else Run.started_at
+    primary = (column.asc() if order == "asc" else column.desc()).nulls_last()
+    rows = session.execute(
+        select(Run, TestCase.name)
+        .outerjoin(TestCase, Run.test_case_id == TestCase.test_case_id)
+        .where(*filters)
+        .order_by(primary, Run.started_at.desc(), Run.run_id)
+        .limit(limit)
+        .offset(offset)
     ).all()
     return RunList(
-        items=[RunSummary.model_validate(r) for r in rows], total=total, limit=limit, offset=offset
+        items=[_summary(run, name) for run, name in rows], total=total or 0, limit=limit, offset=offset
     )
 
 
