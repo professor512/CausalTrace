@@ -24,6 +24,10 @@ test('resolve picks the first matching route', () => {
   assert.equal(m.route.name, 'run')
   assert.equal(m.params.runId, '8b958fd0-c428-4023-8258-97c27a129697')
   assert.equal(resolve(ROUTES, '/nope'), null)
+  const a = resolve(ROUTES, '/runs/r1/agents/tool_caller')
+  assert.equal(a.route.name, 'agent')
+  assert.deepEqual(a.params, { runId: 'r1', role: 'tool_caller' })
+  assert.equal(paths.agent('r1', 'critic'), '/runs/r1/agents/critic')
 })
 
 test('buildPath encodes and requires every parameter', () => {
