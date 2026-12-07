@@ -44,7 +44,9 @@ src/
   api/                client.js (axios, one method per endpoint, ApiError), config.js,
                       ApiProvider.jsx + context.js (useApi), useRequest.js (fetch hook)
   theme/              tokens.css (CSS variables), tokens.js (same values for D3), base.css
-  components/         AppShell, ApiStatus, Card, Pill, BlameLegend, States (Loading, ErrorState)
-  pages/              RunListPage (/), RunDetailPage (/runs/:runId), NotFoundPage
-  lib/format.js       durations, timestamps, ids, status labels
+  components/         AppShell, ApiStatus, Card, Pill, BlameLegend, States (Loading, ErrorState),
+                      RunsTable, FilterBar, Pagination (Screen 1)
+  pages/              RunListPage (/, Screen 1 trace list), RunDetailPage (/runs/:runId), NotFoundPage
+  lib/format.js       durations, timestamps, ids, status and failure-type labels
+  lib/runQuery.js     trace-list filters/sort/page: URL <-> state <-> GET /runs params
 ```

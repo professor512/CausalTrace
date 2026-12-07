@@ -65,6 +65,8 @@ function RunSummary({ run }) {
       </div>
       <Card title="Run">
         <dl className="ct-kv">
+          <dt>Test case</dt>
+          <dd>{run.test_case_name ?? 'ad hoc'}</dd>
           <dt>Started</dt>
           <dd>{formatTimestamp(run.started_at)}</dd>
           <dt>Duration</dt>
