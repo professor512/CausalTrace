@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 54% (4.1, 4.2 done, 4.2.2 skipped, 4.3.2 + 4.3.5 done; 4.3.1/4.3.3/4.3.4 need the LLM-corrector run and team scoring: 14/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 62% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring: 16/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -385,20 +385,20 @@ section's.
   Status: Done | Owner: | Notes: new phrasings only (no query string in the training grid), new fault values where possible (`seen_value` flag otherwise), two-fault items; dev 30% / test 70% by base query; tests enforce all of it
 
 ### 4.3 Evaluation & Metrics 🧪
-- [ ] `CT-4.3.1` Blame-attribution accuracy: does the top-blamed node match ground truth?
-  Status: In Progress | Owner: | Notes: evaluation/metrics.py + scripts/run_evaluation.py → docs/results/eval_v1_metrics.md. Reference corrector (oracle; test): top-1 100%, exact 99.1%, 0% false alarms, joints 27/31 (misses: latent faults in agents that never ran). REMAINING: LLM-corrector run (`--corrector llm --rpm 8`, ~1 h)
+- [x] `CT-4.3.1` Blame-attribution accuracy: does the top-blamed node match ground truth?
+  Status: Done | Owner: | Notes: reference (oracle; test): top-1 100%, exact 99.1%, 0% false alarms. LLM corrector (the method, 81 runs): dataset top-1 92.1%, 0/8 false alarms, organic 5/5 (oracle 0/5), LLM-agent traces 73.3%; outside refunds 45/45 — refund misses from hidden state (order total not in the tool caller's input); 12 compensation ties. docs/CausalTrace_Evaluation_Results.md §3, §5
 - [x] `CT-4.3.2` Failure classifier precision/recall per class on held-out set
   Status: Done | Owner: | Notes: conditional 98.2% (macro-F1 0.985), end to end 97.4%; single faults 100% on seen and unseen fault values; only errors: 9 `other` → context_truncation in two-fault runs; per-class P/R/F1 in docs/results/eval_v1_metrics.md §2
 - [ ] `CT-4.3.3` Explanation quality: human eval rubric (accuracy, groundedness, clarity) scored by team members blind to which run is which
-  Status: In Progress | Owner: | Notes: kit done (evaluation/human_eval.py, scripts/explanation_human_eval.py): 24 test items × template/LLM, blind ids, rubric, --summarize with reviewer agreement. REMAINING: build with --llm, ≥2 team members score, summarize. Completes CT-3.2.4
-- [ ] `CT-4.3.4` Replay runtime/cost benchmarking (time + LLM cost per full-trace blame scoring)
-  Status: In Progress | Owner: | Notes: reference: 4.9 corrections, 1 replay, ≈20 ms per run (by trace length in the results). REMAINING: LLM-corrector tokens and time per run (same run as 4.3.1)
+  Status: In Progress | Owner: | Notes: kit built (data/eval/human_eval/: 48 blind entries, template + LLM via gemini-3.5-flash-lite), rubric, --summarize with reviewer agreement. REMAINING: ≥2 team members score (scores_<name>.csv), then --summarize. Completes CT-3.2.4
+- [x] `CT-4.3.4` Replay runtime/cost benchmarking (time + LLM cost per full-trace blame scoring)
+  Status: Done | Owner: | Notes: reference: 4.9 corrections, 1 replay, ≈20 ms per run. LLM corrector (flash-lite, free tier, 12 calls/min): 28.8 s per run (p95 70 s), 5.4 corrections, 4,738 tokens per run (340k prompt + 43k completion over 81 runs); money = tokens × current price
 - [x] `CT-4.3.5` Compare against a naive baseline (e.g. "blame the last node" or "blame node with lowest critic score") to demonstrate causal method adds value
   Status: Done | Owner: | Notes: same information for all (trace + "answer wrong"): log heuristic 52.5% (best), first agent 35%, majority role 34%, last agent 26%, random 25% vs CausalTrace 100% (reference); paired McNemar p ≈ 1e-67; most faults leave no error in the logs. Re-check with the LLM corrector numbers
 
 ### 4.4 Refinement
 - [ ] `CT-4.4.1` Refine blame score formula based on 4.3.1 results
-  Status: Not Started | Owner: | Notes:
+  Status: Not Started | Owner: | Notes: from 4.3.1: (a) compensation — a downstream LLM correction that "fixes" the answer despite a faulty input shares blame 50/50 (12 runs); (b) latent faults in agents that never ran are invisible (4 joint causes); (c) hidden state — refunds need the order total, which the tool caller reads internally and doesn't record, so input-only corrections guess it (all 11 LLM-corrector misses): record such reads in the trace, or let the corrector repeat them in the sandbox; (d) constrain LLM corrections to the agent's own input
 - [ ] `CT-4.4.2` Retrain/tune classifier based on 4.3.2 results
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-4.4.3` Iterate explanation prompt based on 4.3.3 findings

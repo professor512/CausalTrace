@@ -134,7 +134,8 @@ python scripts\run_evaluation.py --corrector llm --rpm 8      # the rest; resume
 - the 30 recorded LLM-agent failures.
 
 That is 81 runs, about 5 corrections each, so roughly 400–500 Gemini calls
-(about 1 hour at 8 calls a minute).
+(about 1 hour at 8 calls a minute). It ran on 2026-12-07 at `--rpm 12`, over
+two quota days, with no item saved from a failed provider call.
 
 **How it runs:** the LLM is called only to correct; downstream replays use
 the rule-based agents. Results go to
@@ -147,6 +148,76 @@ the rule-based agents. Results go to
 - the classifier on LLM-corrector reports;
 - seconds, corrections and **tokens per run** (the LLM cost for CT-4.3.4);
 - every miss, listed.
+
+### Results (81 runs, `gemini-3.5-flash-lite`, 2026-12-07)
+
+| Set | Top-1 | Exact | False alarms | No attribution |
+|---|---|---|---|---|
+| Sampled dataset items (38 wrong answers, 8 right) | **92.1 %** (35/38) | 76.3 % | **0/8** | 2 |
+| Organic failures (real pipeline bug, no injected fault) | **5/5** | 2/5 | — | 0 |
+| LLM-agent traces (30 recorded Gemini failures) | 73.3 % (22/30) | 63.3 % | — | 6 |
+
+- **Against the reference corrector:** on the same 38 items it scores 100 %
+  vs 92.1 %. That difference isn't statistically significant (McNemar
+  p = 0.25, 3 discordant items).
+- **The classifier**, on the LLM corrector's reports, labels all 61 blamed
+  true roots correctly.
+- **Cost (CT-4.3.4):**
+  - 28.8 s per run (median 24.9 s, p95 70 s) at 12 calls/min on the free
+    tier, so mostly pacing;
+  - 5.4 corrections per run;
+  - 4,738 tokens per run: 340k prompt and 43k completion tokens over 81 runs,
+    on `gemini-3.5-flash-lite`.
+
+  Multiply by the current Flash Lite price to get money per run; the cost doc
+  has no Flash Lite price yet.
+
+**Finding 4: the LLM corrector attributes what the oracle cannot.** The
+reference corrector leaves all 5 organic failures unattributed: there is no
+injected fault to remove. The LLM corrector names the retriever in all 5,
+having corrected the retriever's output from its input alone. These are the
+only failures in the set that were not scripted, so this is the clearest
+evidence that the method finds causes without knowing them.
+
+**Finding 5: every top-1 miss is a refund, because the correct output
+depends on hidden state.**
+
+- **The numbers:** outside refunds the LLM corrector's top-1 is **45/45**;
+  on refunds it is 12/23.
+- **Why:** a correct `issue_refund` call needs the order total. The tool
+  caller looks it up internally (`_ORDER_TABLE[...]["order_total"]`), so the
+  total is **not in its recorded input**. Corrected from its input alone,
+  the LLM can only guess the amount: the "corrected" refund is still wrong,
+  so the run ends `unattributed` (8 of the 11 misses), or a downstream agent
+  takes the blame (3).
+- **What it means:** correcting an agent from its recorded input works only
+  if that input contains what a correct output needs. An agent that reads
+  hidden state (a database, a cache, the clock) has to have those reads
+  recorded, or the corrector has to be able to repeat them in the sandbox.
+- **Refinement:** noted under CT-4.4.1 (refinement after 4.3.1).
+
+**Finding 6: downstream corrections can compensate for upstream faults.**
+
+- **The numbers:** 12 runs have the right top-1 but share the blame 50/50
+  with an extra agent.
+- **Which agents:** mostly the critic on stale retrievals (including 3
+  organic failures), and the executor on misrouted queries.
+- **Why:** corrected alone, the LLM critic decides correctly *despite* the
+  wrong policy in its input, using its own knowledge that headphones are
+  electronics. That makes the critic look sufficient, so it shares the
+  blame.
+- **Damage so far:** the upstream-first tie-break keeps the primary root
+  cause right in all 12, so top-1 is unaffected, but exact drops (stale
+  retrieval: 1/6 exact). This is the compensation effect noted in Phase 2
+  (Methods doc §8.2).
+- **Refinement:** constrain corrections to the agent's own input (a
+  corrected critic must apply the policy it was given). Noted under CT-4.4.1.
+
+**Reading the two correctors together:** the reference corrector shows the
+blame scoring is right when the correction is right. The LLM corrector shows
+how often a model can produce that correction without knowing the fault:
+always on these four query types, and rarely on refunds, for a reason we
+can name and fix.
 
 ## 6. Explanation quality, blind human evaluation (CT-4.3.3; completes CT-3.2.4)
 
@@ -176,6 +247,8 @@ python scripts\explanation_human_eval.py --summarize data\eval\human_eval\scores
   - agreement between reviewers (exact and within one point).
 - **People:** at least two team members should score independently. The
   same reviews complete CT-3.2.4.
+- **Kit status:** built on 2026-12-07 (`data/eval/human_eval/`: 48 blind
+  entries, 24 template and 24 LLM). Scoring is pending.
 - **Model:** on the free tier the LLM explanations are generated with
   `gemini-3.5-flash-lite` (500 calls/day). The product's explanation model,
   `gemini-3.6-flash`, allows only 20 a day there, and a kit needs 24–72 calls.

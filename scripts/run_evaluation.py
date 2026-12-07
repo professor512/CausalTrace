@@ -163,8 +163,14 @@ def render(s: dict, llm: list, ref_by_name: dict) -> str:
             L += [f"Same items, reference vs LLM corrector, top-1: {pct(wilson(ref_hits, len(paired)))} vs "
                   f"{pct(wilson(llm_hits, len(paired)))} (McNemar p = {'—' if p is None else f'{p:.2g}'}).", ""]
         bt = breakdown(det, lambda r: next(iter(r.expected_failure_types.values()), None) if r.kind == "single" else r.kind)
-        L += ["| Group | Top-1 | Exact |", "|---|---|---|"]
+        L += ["| Group (sampled dataset items) | Top-1 | Exact |", "|---|---|---|"]
         L += [f"| {g} | {pct(v['top1'])} | {pct(v['exact'])} |" for g, v in bt.items()]
+        bi = breakdown(det + tr, lambda r: f"{r.intent} ({'LLM-agent traces' if r.source == 'llm_trace' else 'dataset'})")
+        L += ["", "| Query intent | Top-1 | Exact |", "|---|---|---|"]
+        L += [f"| {g} | {pct(v['top1'])} | {pct(v['exact'])} |" for g, v in bi.items()]
+        shared = sum(1 for r in det + org + tr if r.expected_verdict in FAILED and is_top1(r)
+                     and len(r.root_causes) > len(r.expected_roots))
+        L += ["", f"Top-1 right but blame shared with an extra agent (compensation): {shared} runs."]
         cm = classifier_metrics([r for r in det + tr if r.expected_verdict in FAILED])
         L += ["", f"Classifier on LLM-corrector reports (conditional): {pct(cm['conditional']['accuracy'])}, macro-F1 "
               f"{f3(cm['conditional']['macro_f1'])}.", ""]
@@ -172,7 +178,10 @@ def render(s: dict, llm: list, ref_by_name: dict) -> str:
         L += ["| Cost (LLM corrector) | Value |", "|---|---|",
               f"| Seconds per run: mean / median / p95 | {ck['seconds_mean']:.1f} / {ck['seconds_median']:.1f} / {ck['seconds_p95']:.1f} |",
               f"| Corrections per run: mean / max | {ck['corrections_mean']:.1f} / {ck['corrections_max']} |",
-              f"| Tokens per run: mean (total) | {ck['tokens_mean']:.0f} ({ck['tokens_total']}) |", ""]
+              f"| Tokens per run: mean (total) | {ck['tokens_mean']:.0f} ({ck['tokens_total']}) |",
+              f"| Prompt / completion tokens (total) | "
+              f"{sum((r.token_usage or {}).get('prompt_tokens', 0) or 0 for r in res)} / "
+              f"{sum((r.token_usage or {}).get('completion_tokens', 0) or 0 for r in res)} |", ""]
         misses = [r for r in res if r.expected_verdict in FAILED and not is_top1(r)]
         if misses:
             L += ["Misses (expected root -> CausalTrace):", ""]

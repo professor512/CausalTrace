@@ -81,7 +81,7 @@ Offline, no LLM; wall time on the machine that generated this file, so read it a
 | Metric | Value |
 |---|---|
 | Runs | 670 |
-| Seconds per run: mean / median / p95 / max | 0.021 / 0.020 / 0.037 / 0.075 |
+| Seconds per run: mean / median / p95 / max | 0.021 / 0.016 / 0.028 / 1.753 |
 | Corrections per run: mean / max | 4.9 / 18 |
 | Replays per run: mean | 1.02 |
 
@@ -108,7 +108,7 @@ Top-1 100.0% (30/30; 88.6%–100.0%), exact 100.0% (30/30; 88.6%–100.0%), fals
 
 Same items, reference vs LLM corrector, top-1: 100.0% (38/38; 90.8%–100.0%) vs 92.1% (35/38; 79.2%–97.3%) (McNemar p = 0.25).
 
-| Group | Top-1 | Exact |
+| Group (sampled dataset items) | Top-1 | Exact |
 |---|---|---|
 | context_truncation | 100.0% (6/6; 61.0%–100.0%) | 100.0% (6/6; 61.0%–100.0%) |
 | hallucinated_tool_arg | 50.0% (3/6; 18.8%–81.2%) | 50.0% (3/6; 18.8%–81.2%) |
@@ -117,6 +117,19 @@ Same items, reference vs LLM corrector, top-1: 100.0% (38/38; 90.8%–100.0%) vs
 | schema_mismatch | 100.0% (6/6; 61.0%–100.0%) | 100.0% (6/6; 61.0%–100.0%) |
 | stale_retrieval | 100.0% (6/6; 61.0%–100.0%) | 16.7% (1/6; 3.0%–56.4%) |
 
+| Query intent | Top-1 | Exact |
+|---|---|---|
+| order_status (LLM-agent traces) | 100.0% (5/5; 56.6%–100.0%) | 60.0% (3/5; 23.1%–88.2%) |
+| order_status (dataset) | 100.0% (12/12; 75.7%–100.0%) | 91.7% (11/12; 64.6%–98.5%) |
+| policy_question (LLM-agent traces) | 100.0% (5/5; 56.6%–100.0%) | 100.0% (5/5; 56.6%–100.0%) |
+| policy_question (dataset) | 100.0% (2/2; 34.2%–100.0%) | 100.0% (2/2; 34.2%–100.0%) |
+| refund (LLM-agent traces) | 42.9% (6/14; 21.4%–67.4%) | 42.9% (6/14; 21.4%–67.4%) |
+| refund (dataset) | 66.7% (6/9; 35.4%–87.9%) | 66.7% (6/9; 35.4%–87.9%) |
+| return_eligibility (LLM-agent traces) | 100.0% (6/6; 61.0%–100.0%) | 83.3% (5/6; 43.6%–97.0%) |
+| return_eligibility (dataset) | 100.0% (15/15; 79.6%–100.0%) | 66.7% (10/15; 41.7%–84.8%) |
+
+Top-1 right but blame shared with an extra agent (compensation): 12 runs.
+
 Classifier on LLM-corrector reports (conditional): 100.0% (61/61; 94.1%–100.0%), macro-F1 1.000.
 
 | Cost (LLM corrector) | Value |
@@ -124,6 +137,7 @@ Classifier on LLM-corrector reports (conditional): 100.0% (61/61; 94.1%–100.0%
 | Seconds per run: mean / median / p95 | 28.8 / 24.9 / 70.0 |
 | Corrections per run: mean / max | 5.4 / 14 |
 | Tokens per run: mean (total) | 4738 (383752) |
+| Prompt / completion tokens (total) | 340322 / 43430 |
 
 Misses (expected root -> CausalTrace):
 
