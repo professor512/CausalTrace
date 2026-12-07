@@ -62,7 +62,7 @@ numbers.
 | Exact | 99.1 % |
 | False alarms (201 right answers) | **0 %** (CI 0–1.9) |
 | Joint causes found as joint | 87 % (27/31) |
-| Classifier, conditional | 98.2 %, macro-F1 0.985; **100 % on single faults, seen and unseen fault values alike** |
+| Classifier, conditional | v1: 98.2 %, macro-F1 0.985; **100 % on single faults, seen and unseen fault values alike**. v2 (CT-4.4.2): **100 %** (496/496) |
 | Best naive baseline (log heuristic) | 52.5 %; CausalTrace is right on 223 items it misses, never the reverse (McNemar p ≈ 10⁻⁶⁷) |
 | Other baselines | first agent 35 %, most common role 34 %, last agent 26 %, random 25 % |
 | Cost | about 4.9 corrections and 1 replay per run, ≈ 20 ms per run offline |
@@ -89,6 +89,13 @@ stated.
 **Finding 2: the classifier's only errors are in two-fault runs.** It
 predicted `context_truncation` for 9 `other` roots in two-fault items. On
 single faults it is perfect, including on fault values it never saw.
+
+**Fixed in v2 (CT-4.4.2).** All 9 are a forced executor decision arriving
+without order data, a combination the single-fault training grid never
+shows. One feature (the agent renders a different decision than it
+received) fixes all 9, with no new training data. The cost: a comparison
+graph model generalises worse to an unseen kind of `other` fault. See
+Failure Classifier doc §12.
 
 **Finding 3: the organic bugs are out of reach for the oracle.** On the 5
 organic failures (the retriever tie-break bug, no injected fault), the
@@ -218,6 +225,34 @@ blame scoring is right when the correction is right. The LLM corrector shows
 how often a model can produce that correction without knowing the fault:
 always on these four query types, and rarely on refunds, for a reason we
 can name and fix.
+
+### Refinement: corrector prompt v2 (CT-4.4.1)
+
+Prompt v2 changes two things:
+
+- **Read-only data access:** the corrector of an agent that reads hidden
+  data gets the same read, done again read-only. The tool caller sees the
+  order record for the order id in its input, so the refund amount is no
+  longer a guess (finding 5).
+- **No compensation:** the corrector uses only the facts in the agent's
+  input. A corrected critic must apply the policy category it was given; a
+  corrected executor must not answer the query itself (finding 6).
+
+The tests show the mechanism end to end with a scripted model: a refund
+with a wrong amount becomes attributable once the amount can be read. The
+real measurement re-runs, with Gemini:
+
+- every v1 miss (11);
+- every shared-blame run (12);
+- 12 fixed v1 hits as a control.
+
+```powershell
+python scripts\run_evaluation.py --corrector llm --refined --rpm 12     # 35 runs, ~200 Flash Lite calls
+```
+
+`docs/results/eval_v1_metrics.md` §6 then shows the before → after on the
+same runs: top-1, exact, shared blame and no-attribution per group, plus
+the runs that changed.
 
 ## 6. Explanation quality, blind human evaluation (CT-4.3.3; completes CT-3.2.4)
 

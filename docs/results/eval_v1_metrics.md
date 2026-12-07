@@ -44,8 +44,8 @@ Predicted failure type of each true root cause. *Conditional*: the root was blam
 
 | View | Accuracy | Macro-F1 |
 |---|---|---|
-| conditional | 98.2% (487/496; 96.6%–99.0%) | 0.985 |
-| end to end | 97.4% (487/500; 95.6%–98.5%) | 0.974 |
+| conditional | 100.0% (496/496; 99.2%–100.0%) | 1.000 |
+| end to end | 99.2% (496/500; 98.0%–99.7%) | 0.989 |
 | conditional seen value | 100.0% (187/187; 98.0%–100.0%) | 1.000 |
 | conditional unseen value | 100.0% (197/197; 98.1%–100.0%) | 1.000 |
 
@@ -54,10 +54,10 @@ Predicted failure type of each true root cause. *Conditional*: the root was blam
 | hallucinated_tool_arg | 1.000 | 1.000 | 1.000 | 120 |
 | schema_mismatch | 1.000 | 1.000 | 1.000 | 36 |
 | stale_retrieval | 1.000 | 1.000 | 1.000 | 35 |
-| context_truncation | 0.895 | 1.000 | 0.945 | 77 |
-| other | 1.000 | 0.961 | 0.980 | 228 |
+| context_truncation | 1.000 | 1.000 | 1.000 | 77 |
+| other | 1.000 | 1.000 | 1.000 | 228 |
 
-Misclassifications (true -> predicted): other -> context_truncation: 9
+Misclassifications (true -> predicted): none
 
 ## 3. Against naive baselines (CT-4.3.5)
 
@@ -76,14 +76,15 @@ Paired with the best baseline (log_heuristic): CausalTrace alone right on 223 it
 
 ## 4. Runtime and cost, reference corrector (CT-4.3.4)
 
-Offline, no LLM; wall time on the machine that generated this file, so read it as relative.
+Offline, no LLM.
 
 | Metric | Value |
 |---|---|
 | Runs | 670 |
-| Seconds per run: mean / median / p95 / max | 0.021 / 0.016 / 0.028 / 1.753 |
+| Seconds per run | milliseconds offline; not recorded here so this file only changes when results do (`--timings` measures it on your machine) |
 | Corrections per run: mean / max | 4.9 / 18 |
 | Replays per run: mean | 1.02 |
+
 
 | Agents in the trace | Runs | Corrections (mean) |
 |---|---:|---:|
@@ -152,4 +153,8 @@ Misses (expected root -> CausalTrace):
 - `eval:refund:1042:e1:tool_caller.force_amount=1.0`: tool_caller -> root_cause critic
 - `eval:refund:1088:e0:tool_caller.force_order_id=10880`: tool_caller -> unattributed -
 - `eval:refund:1055:e1:tool_caller.force_amount=approx._89.99`: tool_caller -> unattributed -
+
+## 6. Refinement: corrector prompt v2 (CT-4.4.1)
+
+Not run yet: `python scripts/run_evaluation.py --corrector llm --refined --rpm 12`.
 
