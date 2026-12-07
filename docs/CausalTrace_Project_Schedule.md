@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 63% (3.1, 3.3, 3.4 done; 3.2: 4/5 + 3.2.4 in progress: 17/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 81% (3.1, 3.3, 3.4, 3.5 done; 3.2: 4/5 + 3.2.4 in progress: 22/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -329,16 +329,16 @@ section's.
   Status: Done | Owner: | Notes: outcome / run status / injected failure / date range filters, Started & Duration column sort; server-side via new GET /runs params (is_correct, started_from/to, sort, order); state in the URL (lib/runQuery.js, tested)
 
 ### 3.5 Screen 2 — Trace Detail / Flow Bar
-- [ ] `CT-3.5.1` DAG layout left-to-right using D3.js
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.5.2` Color/label nodes by blame score (red = high blame, gray = low)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.5.3` "Root cause" card rendering the generated explanation below the flow bar
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.5.4` "View [agent] inputs" button → navigates to Screen 3 (stub for now)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.5.5` "Replay with fix" button → triggers live replay via API, updates view on completion
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.5.1` DAG layout left-to-right using D3.js
+  Status: Done | Owner: | Notes: lib/dagLayout.js longest-path layered layout (tested: chains, skipped stages, fan-out/in, cycles); FlowBar SVG with d3.linkHorizontal edges; docs/CausalTrace_Dashboard.md §5
+- [x] `CT-3.5.2` Color/label nodes by blame score (red = high blame, gray = low)
+  Status: Done | Owner: | Notes: validated blame tokens + % in every node, ROOT CAUSE ring/label, failure type (uncertain < 80%) under the node; keyboard-selectable nodes, description strip, table view
+- [x] `CT-3.5.3` "Root cause" card rendering the generated explanation below the flow bar
+  Status: Done | Owner: | Notes: per-verdict card; explanation of this exact batch with Evidence (cited facts + values); final answer vs answer after the fix; Generate explanation (LLM / template, 503 handled)
+- [x] `CT-3.5.4` "View [agent] inputs" button → navigates to Screen 3 (stub for now)
+  Status: Done | Owner: | Notes: on the card and the selection strip → /runs/:id/agents/:role stub showing the agent's recorded input/output (real drill-down CT-4.1)
+- [x] `CT-3.5.5` "Replay with fix" button → triggers live replay via API, updates view on completion
+  Status: Done | Owner: | Notes: corrector choice (reference / LLM) → POST /runs/{id}/replay; busy state; on completion the new batch loads and the bar/card update in place; api/useAction.js
 
 ### 3.6 Full-Stack Packaging
 - [ ] `CT-3.6.1` docker-compose covering postgres + api + frontend, single `docker-compose up` bring-up
