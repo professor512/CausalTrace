@@ -77,8 +77,11 @@ def run_llm_corrector(items: list, llm_records: list, client, path: Path = DEFAU
                       ) -> dict:
     """Run the sample, appending one result per finished item. -> counts."""
     chosen, records = select_sample(items, llm_records)
-    done = {r["name"] for r in load_results(path)}
-    todo = [("item", i) for i in chosen if i.name not in done] + [("llm", r) for r in records if r["name"] not in done]
+    # keyed by source AND name: an LLM-agent trace can share its name with the
+    # dataset item it was generated from, and both are in the sample
+    done = {(r.get("source", "deterministic"), r["name"]) for r in load_results(path)}
+    todo = [("item", i) for i in chosen if ("deterministic", i.name) not in done] \
+        + [("llm", r) for r in records if ("llm_trace", r["name"]) not in done]
     if limit is not None:
         todo = todo[:limit]
     log(f"LLM corrector: {len(chosen) + len(records)} selected, {len(done)} already done, {len(todo)} to run")

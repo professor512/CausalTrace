@@ -261,3 +261,23 @@ def test_paced_client_stops_on_a_daily_quota_hint():
         PacedClient(Quota(), sleep=slept.append, log=lambda m: None).generate_content(model="m", contents="x")
     assert slept == []  # never waits a day
     assert not issubclass(QuotaExhausted, Exception)  # agents' `except Exception` can't swallow it
+
+
+def test_same_name_in_both_sources_is_run_twice(items, tmp_path):
+    """An LLM-agent trace named like a sampled dataset item must not be skipped
+    once the dataset item is done (and vice versa)."""
+    chosen, _ = select_sample(items, [])
+    twin = chosen[0]
+    record = {"name": twin.name, "status": "labelled", "expected_verdict": "root_cause", "kind": twin.kind,
+              "split": "test", "intent": twin.intent, "query": twin.query, "faults": twin.faults,
+              "correctness_check_type": twin.correctness_check_type,
+              "correctness_check_spec": twin.correctness_check_spec, "expected_roots": twin.expected_roots,
+              "expected_failure_types": twin.expected_failure_types,
+              "trace": __import__("causal_engine.cases", fromlist=["run_case"]).run_case(twin.as_test_case())[0].to_dict()}
+    out = tmp_path / "llm_corrector.jsonl"
+    run_llm_corrector(items, [record], None, out, limit=1, log=lambda m: None, corrector_factory=ReferenceCorrector)
+    logs = []
+    run_llm_corrector(items, [record], None, out, log=logs.append, corrector_factory=ReferenceCorrector)
+    keys = [(r["source"], r["name"]) for r in load_results(out)]
+    assert ("deterministic", twin.name) in keys and ("llm_trace", twin.name) in keys
+    assert len(keys) == len(set(keys))
