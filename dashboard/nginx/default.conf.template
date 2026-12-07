@@ -1,0 +1,52 @@
+# nginx config for the dashboard container (CT-3.6.1). A template: at start
+# the official nginx image replaces ${API_UPSTREAM} and ${DASHBOARD_API_KEY}
+# from the environment (set in docker-compose.yml).
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # The API proxy, mirroring the Vite dev server (vite.config.js):
+    # /api/runs -> http://api:8000/runs. The trailing slash on proxy_pass
+    # strips the /api prefix.
+    location /api/ {
+        proxy_pass http://${API_UPSTREAM}/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # The browser never holds the key: nginx adds it to every API call.
+        # Anyone who can open the dashboard can therefore use the API, which
+        # is why docker-compose.yml publishes it on 127.0.0.1 only.
+        proxy_set_header X-API-Key "${DASHBOARD_API_KEY}";
+        # Replay with the LLM corrector and LLM explanations can take minutes
+        # (the dashboard waits up to 10 min: LONG_TIMEOUT_MS in api/client.js)
+        proxy_read_timeout 660s;
+        proxy_send_timeout 660s;
+    }
+
+    # Container healthcheck (Dockerfile HEALTHCHECK)
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Built assets have content hashes in their names: cache them for good
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Client-side routes (/runs/:id, /runs/:id/agents/:role): serve the app
+    # and let the dashboard's router pick the screen. index.html itself is
+    # never cached, so a rebuilt image is picked up on the next reload.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+}

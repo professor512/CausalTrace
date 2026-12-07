@@ -84,6 +84,8 @@ test('HTTP errors become ApiError with a kind and the API detail', async () => {
     [404, 'no run with run_id x', 'not_found'],
     [409, 'run x has no replay batch', 'conflict'],
     [503, 'LLM unavailable: no key', 'unavailable'],
+    [502, 'Bad Gateway', 'network'],
+    [504, 'Gateway Timeout', 'timeout'],
     [500, 'boom', 'server'],
     [418, 'teapot', 'http'],
   ]
@@ -121,6 +123,7 @@ test('network, timeout and cancellation are distinguished', () => {
 
 test('errors that need user action come with a hint', () => {
   assert.match(errorHint({ kind: 'auth' }), /VITE_API_KEY/)
+  assert.match(errorHint({ kind: 'auth' }), /DASHBOARD_API_KEY/)
   assert.match(errorHint({ kind: 'network' }), /uvicorn/)
   assert.equal(errorHint({ kind: 'not_found' }), null)
 })
