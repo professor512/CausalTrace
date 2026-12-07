@@ -3,12 +3,14 @@ CT-4.2 — build the held-out evaluation dataset.
 
     python scripts/build_eval_dataset.py            # regenerate data/eval/eval_v1.jsonl + the summary
     python scripts/build_eval_dataset.py --check    # regenerate in memory; exit 1 if the committed file differs
-    python scripts/build_eval_dataset.py --llm --rpm 10            # LLM-agent subset (needs GEMINI_API_KEY)
+    python scripts/build_eval_dataset.py --llm --rpm 10            # LLM-agent subset, <= 10 Gemini calls/min
     python scripts/build_eval_dataset.py --llm --limit 5           # try a few first
 
 The deterministic set needs no LLM and takes seconds. The LLM subset makes
-roughly 2-4 pipeline runs per item, each with up to 4 Gemini calls; it
-prints one line per item, resumes where it stopped, and stops after 3
+roughly 2-4 pipeline runs per item, each with up to 4 Gemini calls. --rpm
+caps Gemini CALLS per minute (set it to your key's limit); temporary errors
+(429, 503, timeouts) are retried with backoff. It prints one line per item,
+resumes where it stopped (retrying items that fell back), and stops after 3
 failed items in a row. Each call times out after LLM_TIMEOUT_S (default 90 s).
 
 Docs: docs/CausalTrace_Evaluation_Dataset.md. Exit codes: 0 ok, 1 --check
@@ -86,7 +88,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Build the CT-4.2 evaluation dataset.")
     ap.add_argument("--check", action="store_true", help="fail if the committed dataset differs from a fresh build")
     ap.add_argument("--llm", action="store_true", help="build the LLM-agent subset (needs GEMINI_API_KEY)")
-    ap.add_argument("--rpm", type=float, default=0.0, help="--llm: pause so items start at most this often per minute")
+    ap.add_argument("--rpm", type=float, default=0.0, help="--llm: at most this many Gemini calls per minute")
     ap.add_argument("--limit", type=int, default=None, help="--llm: run at most this many items now")
     ap.add_argument("--out", type=Path, default=DEFAULT_EVAL_PATH)
     args = ap.parse_args(argv)

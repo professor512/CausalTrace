@@ -25,8 +25,17 @@ Labels are re-derived under the LLM, the same rules as the deterministic set:
   any      an agent fell back to its rule-based path (LLM error / timeout)
            -> `llm_fallback`: not an LLM run, excluded from LLM metrics
 
-Resumable: items already in the output file are skipped. One progress line
-per item. Stops after MAX_CONSECUTIVE_ERRORS failed items in a row.
+Rate limits: `--rpm` caps GEMINI CALLS per minute (an item makes 4-8 of
+them), via `PacedClient`, which also retries temporary provider errors
+(429 with the server's hint; 503 / overloaded; timeouts) with backoff before
+an agent ever sees them, so an agent falls back only when the provider
+really is unavailable.
+
+Resumable: finished items in the output file are skipped; `llm_fallback`
+items are NOT finished: a rerun drops and retries them. A clean run that
+fell back is never cached (it would poison every item of its query). One
+progress line per item, with the fallback reason when there is one. Stops
+after MAX_CONSECUTIVE_ERRORS failed items in a row.
 """
 from __future__ import annotations
 
@@ -39,11 +48,60 @@ from typing import Callable, Optional
 
 from causal_engine.cases import run_case
 from evaluation.dataset import EvalItem, _true_policy  # noqa: F401  (re-exported for tests)
+from explain.generator import transient_delay
 
 DEFAULT_LLM_PATH = Path(__file__).resolve().parents[1] / "data" / "eval" / "eval_v1_llm.jsonl"
 PER_TYPE = 6
 GOLDEN_N = 6
 MAX_CONSECUTIVE_ERRORS = 3
+
+
+MAX_WAITS = 6  # temporary-error retries per call before the error reaches the agent
+
+
+def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
+    delay = transient_delay(exc, waits)
+    if delay is not None:
+        return delay
+    text = f"{type(exc).__name__} {exc}".lower()
+    if "timeout" in text or "timed out" in text:
+        return min(10.0 * (waits + 1), 60.0)
+    return None
+
+
+class PacedClient:
+    """Wraps a google-genai client: at most `rpm` generate_content calls per
+    minute, and temporary errors retried with backoff (MAX_WAITS times)
+    before they reach the agent. `clock`/`sleep` are injectable for tests."""
+
+    def __init__(self, client, rpm: float = 0.0, *, clock: Callable = time.monotonic, sleep: Callable = time.sleep,
+                 log: Callable = print):
+        self._client, self._interval = client, (60.0 / rpm if rpm else 0.0)
+        self._clock, self._sleep, self._log = clock, sleep, log
+        self._last: Optional[float] = None
+        self.models = self
+        self.calls = 0
+        self.retries = 0
+
+    def generate_content(self, **kwargs):
+        waits = 0
+        while True:
+            if self._interval and self._last is not None:
+                wait = self._last + self._interval - self._clock()
+                if wait > 0:
+                    self._sleep(wait)
+            self._last = self._clock()
+            self.calls += 1
+            try:
+                return self._client.models.generate_content(**kwargs)
+            except Exception as exc:  # noqa: BLE001 - classify, retry or re-raise
+                delay = _retry_delay(exc, waits)
+                if delay is None or waits >= MAX_WAITS:
+                    raise
+                waits += 1
+                self.retries += 1
+                self._log(f"    provider error, retry {waits}/{MAX_WAITS} in {delay:.0f}s: {str(exc)[:100]}")
+                self._sleep(delay)
 
 
 def _spread(name: str) -> str:
@@ -83,9 +141,11 @@ def label_llm_item(item: EvalItem, client, clean_cache: dict, run: Callable = ru
            "query": item.query, "faults": item.faults, "correctness_check_type": item.correctness_check_type,
            "correctness_check_spec": item.correctness_check_spec, "expected_roots": [],
            "expected_failure_types": {}, "expected_verdict": None}
-    if item.group not in clean_cache:
-        clean_cache[item.group] = run_recorded(item, {}, client, run)
-    clean = clean_cache[item.group]
+    clean = clean_cache.get(item.group)
+    if clean is None:
+        clean = run_recorded(item, {}, client, run)
+        if not clean["fallbacks"]:  # never cache a failed clean run: it would poison the whole query
+            clean_cache[item.group] = clean
     rec["clean"] = clean
     if clean["fallbacks"]:
         rec["status"] = "llm_fallback"
@@ -134,10 +194,26 @@ def _true_policy_of(item: EvalItem) -> str:
 
 
 def load_done(path: Path) -> dict:
+    """Finished items. `llm_fallback` records are not finished: they are
+    removed from the file here, so the run retries them."""
     if not path.exists():
         return {}
     with open(path, encoding="utf-8") as fh:
-        return {r["name"]: r for r in (json.loads(line) for line in fh if line.strip())}
+        records = [json.loads(line) for line in fh if line.strip()]
+    kept = [r for r in records if r.get("status") != "llm_fallback"]
+    if len(kept) != len(records):
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            for r in kept:
+                fh.write(json.dumps(r, sort_keys=True, default=str) + "\n")
+    return {r["name"]: r for r in kept}
+
+
+def fallback_reason(rec: dict) -> Optional[str]:
+    for part in ("clean", "injected"):
+        msgs = (rec.get(part) or {}).get("fallbacks") or []
+        if msgs:
+            return msgs[0][:140]
+    return None
 
 
 def generate_llm_subset(items: list[EvalItem], client, path: Path = DEFAULT_LLM_PATH, *, rpm: float = 0.0,
@@ -145,18 +221,22 @@ def generate_llm_subset(items: list[EvalItem], client, path: Path = DEFAULT_LLM_
                         sleep: Callable = time.sleep) -> dict:
     """Run the selection, appending one JSON line per finished item. -> counts by status."""
     selection = select_llm_items(items)
+    before = sum(1 for _ in open(path, encoding="utf-8")) if path.exists() else 0
     done = load_done(path)
+    retrying = before - len(done)
     todo = [i for i in selection if i.name not in done]
     if limit is not None:
         todo = todo[:limit]
-    log(f"LLM subset: {len(selection)} selected, {len(done)} already done, {len(todo)} to run")
+    log(f"LLM subset: {len(selection)} selected, {len(done)} already done"
+        + (f" ({retrying} earlier fallbacks will be retried)" if retrying else "") + f", {len(todo)} to run")
     path.parent.mkdir(parents=True, exist_ok=True)
-    clean_cache = {r["group"]: r["clean"] for r in done.values() if "clean" in r}
+    if client is not None and not isinstance(client, PacedClient):
+        client = PacedClient(client, rpm, sleep=sleep, log=log)
+    clean_cache = {r["group"]: r["clean"] for r in done.values()
+                   if "clean" in r and not r["clean"].get("fallbacks")}
     counts: dict[str, int] = {}
     errors_in_row = 0
     for n, item in enumerate(todo, 1):
-        if rpm and n > 1:
-            sleep(60.0 / rpm)
         started = time.monotonic()
         try:
             rec = label_llm_item(item, client, clean_cache, run)
@@ -171,5 +251,7 @@ def generate_llm_subset(items: list[EvalItem], client, path: Path = DEFAULT_LLM_
         with open(path, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(rec, sort_keys=True, default=str) + "\n")
         counts[rec["status"]] = counts.get(rec["status"], 0) + 1
-        log(f"[{n}/{len(todo)}] {item.name}  {rec['status']}  {time.monotonic() - started:.1f}s")
+        reason = fallback_reason(rec) if rec["status"] == "llm_fallback" else None
+        log(f"[{n}/{len(todo)}] {item.name}  {rec['status']}  {time.monotonic() - started:.1f}s"
+            + (f"  ({reason})" if reason else ""))
     return counts

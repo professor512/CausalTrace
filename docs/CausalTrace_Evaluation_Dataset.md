@@ -133,12 +133,14 @@ for item in items:
 
 ```powershell
 python scripts/build_eval_dataset.py --llm --limit 5     # try a few first
-python scripts/build_eval_dataset.py --llm --rpm 10      # the rest; resumes where it stopped
+python scripts/build_eval_dataset.py --llm --rpm 10      # the rest, <= 10 Gemini calls a minute; resumes
 ```
 
-- **Selection:** fixed, `test` split only: all organic items, 6 golden, and
-  6 labelled single faults per failure type. That is 41 items: about 75
-  pipeline runs, about 300 Gemini calls.
+- **Selection:** fixed, `test` split only: the organic items in that split,
+  6 golden, and up to 6 labelled single faults per failure type. That is 37
+  items in eval-v1: about 70 pipeline runs, about 250 Gemini calls.
+- **`--rpm` caps Gemini calls, not items.** An item makes 4–8 calls. Set
+  it to your key's per-minute limit.
 - **What runs:** the same items with the agents calling Gemini. Every run's
   **trace is recorded** (`data/eval/eval_v1_llm.jsonl`), because LLM runs
   aren't reproducible, so CT-4.3 replays the recorded traces.
@@ -149,8 +151,13 @@ python scripts/build_eval_dataset.py --llm --rpm 10      # the rest; resumes whe
   (LLM error or timeout) makes the item `llm_fallback`, excluded from LLM
   metrics, so a failed call never passes as an LLM run.
 - **Robustness:**
-  - one progress line per item;
-  - every finished item saved immediately, so a rerun resumes;
+  - `PacedClient` retries temporary provider errors (429 with the server's
+    hint, 503 / overloaded, timeouts) with backoff, before an agent ever
+    falls back;
+  - one progress line per item, with the fallback reason when there is one;
+  - every finished item is saved immediately, so a rerun resumes;
+    `llm_fallback` items count as unfinished and are retried;
+  - a clean run that fell back is never reused for the query's other items;
   - it stops after 3 failed items in a row;
   - each Gemini call times out after `LLM_TIMEOUT_S` (default 90 s). This is
     new in `api/config/llm_client.py`, and it also protects the dashboard's

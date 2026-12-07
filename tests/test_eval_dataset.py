@@ -211,3 +211,63 @@ def test_llm_generation_resumes_and_stops_on_repeated_errors(items, tmp_path):
     llm_subset.generate_llm_subset(items, None, out, run=FakeRun(fail=lambda c: True), log=logs.append,
                                    sleep=lambda s: None)
     assert logs[-1].startswith("stopping: 3 errors in a row") and len(out.read_text().splitlines()) == 6
+
+
+def test_fallback_items_are_retried_and_failed_clean_runs_never_cached(items, tmp_path):
+    out = tmp_path / "llm.jsonl"
+    # every run falls back: nothing is "done", and the clean run is not cached
+    always = FakeRun(fallback=lambda c: True)
+    counts = llm_subset.generate_llm_subset(items, None, out, limit=3, run=always, log=lambda m: None,
+                                            sleep=lambda s: None)
+    assert counts == {"llm_fallback": 3} and len(out.read_text().splitlines()) == 3
+    sel = llm_subset.select_llm_items(items)[:3]
+    groups = [i.group for i in sel]
+    clean_runs = sum(1 for c in always.calls if not c["pipeline_kwargs"])
+    assert clean_runs >= len(groups)  # a failed clean run is re-run per item, never reused
+    # rerun with a working model: the 3 fallback records are dropped and retried
+    logs = []
+    llm_subset.generate_llm_subset(items, None, out, limit=3, run=FakeRun(), log=logs.append, sleep=lambda s: None)
+    assert "3 earlier fallbacks will be retried" in logs[0]
+    statuses = [json.loads(line)["status"] for line in out.read_text().splitlines()]
+    assert len(statuses) == 3 and "llm_fallback" not in statuses
+
+
+def test_fallback_reason_is_shown(items, tmp_path):
+    logs = []
+    llm_subset.generate_llm_subset(items, None, tmp_path / "x.jsonl", limit=1, run=FakeRun(fallback=lambda c: True),
+                                   log=logs.append, sleep=lambda s: None)
+    assert "llm_fallback" in logs[1] and "(llm_based_plan failed (TimeoutError())" in logs[1]
+
+
+class FakeGenai:
+    def __init__(self, errors):
+        self.errors, self.models, self.calls = list(errors), self, 0
+
+    def generate_content(self, **kwargs):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return "ok"
+
+
+def test_paced_client_limits_calls_per_minute_and_retries_temporary_errors():
+    now, slept = [0.0], []
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+
+    paced = llm_subset.PacedClient(FakeGenai([]), rpm=30, clock=lambda: now[0], sleep=sleep, log=lambda m: None)
+    for _ in range(3):
+        assert paced.models.generate_content(model="m", contents="x") == "ok"
+    assert slept == [2.0, 2.0]  # 30/min -> one call every 2 s
+
+    slept.clear()
+    flaky = FakeGenai([RuntimeError("503 UNAVAILABLE: the model is overloaded"), TimeoutError("read timed out")])
+    paced = llm_subset.PacedClient(flaky, clock=lambda: now[0], sleep=sleep, log=lambda m: None)
+    assert paced.generate_content(model="m", contents="x") == "ok"
+    assert flaky.calls == 3 and paced.retries == 2 and len(slept) == 2
+
+    hard = llm_subset.PacedClient(FakeGenai([ValueError("400 INVALID_ARGUMENT")]), sleep=sleep, log=lambda m: None)
+    with pytest.raises(ValueError):
+        hard.generate_content(model="m", contents="x")  # not temporary: no retry
