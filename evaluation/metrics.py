@@ -78,6 +78,7 @@ class ItemResult:
     token_usage: Optional[dict]
     corrector: str
     outputs: dict = field(default_factory=dict)  # role -> output (for the log heuristic)
+    provider_errors: list = field(default_factory=list)  # LLM-call failures inside corrections (LLM corrector)
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -113,6 +114,9 @@ def _result(name, source, kind, split, intent, faults, exp, trace, report, secon
         n_corrections=d["cost"]["n_corrections"], n_replays=d["cost"]["n_replays"],
         token_usage=d["cost"]["token_usage"], corrector=d["corrector"],
         outputs={n["agent_role"]: n.get("output") for n in nodes},
+        provider_errors=[e for e in [*(e for n in d["nodes"] for e in (n.get("errors") or [])),
+                                     *(st.get("error") or "" for st in ((d.get("joint") or {}).get("steps") or []))]
+                         if "LLM call failed" in e],
     )
 
 

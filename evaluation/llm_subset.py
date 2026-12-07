@@ -57,6 +57,15 @@ MAX_CONSECUTIVE_ERRORS = 3
 
 
 MAX_WAITS = 6  # temporary-error retries per call before the error reaches the agent
+MAX_HINT_WAIT_S = 300.0  # a longer retry hint means a daily quota is used up: stop, don't wait
+
+
+class QuotaExhausted(BaseException):
+    """The provider asked for a wait longer than MAX_HINT_WAIT_S (a daily
+    quota is used up). A BaseException on purpose: the agents and the LLM
+    corrector catch `Exception` and would otherwise turn it into a fallback
+    or a failed correction, i.e. a wrong result. The run loops catch it, stop
+    cleanly, and the next run resumes."""
 
 
 def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
@@ -96,6 +105,9 @@ class PacedClient:
                 return self._client.models.generate_content(**kwargs)
             except Exception as exc:  # noqa: BLE001 - classify, retry or re-raise
                 delay = _retry_delay(exc, waits)
+                if delay is not None and delay > MAX_HINT_WAIT_S:
+                    raise QuotaExhausted(f"the provider asks to wait {delay / 3600:.1f} h, so a daily quota is "
+                                         f"probably used up: {str(exc)[:160]}") from exc
                 if delay is None or waits >= MAX_WAITS:
                     raise
                 waits += 1
@@ -240,6 +252,11 @@ def generate_llm_subset(items: list[EvalItem], client, path: Path = DEFAULT_LLM_
         started = time.monotonic()
         try:
             rec = label_llm_item(item, client, clean_cache, run)
+        except QuotaExhausted as exc:
+            log(f"[{n}/{len(todo)}] {item.name}  STOPPED: {exc}")
+            log("Nothing was saved for this item. Rerun the same command when the quota resets; it resumes here.")
+            counts["stopped_quota"] = 1
+            break
         except Exception as exc:  # noqa: BLE001 - keep going; report and count
             errors_in_row += 1
             log(f"[{n}/{len(todo)}] {item.name}  ERROR {exc!r}")

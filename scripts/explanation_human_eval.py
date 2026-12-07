@@ -10,7 +10,8 @@ The kit goes to data/eval/human_eval/: sheet.md (what reviewers read: facts +
 explanation under a blind id), scores_blank.csv (copy to
 scores_<name>.csv and fill in), key.json (blind id -> run and generator; don't
 open before scoring). --summarize joins the scores with the key and writes
-docs/results/explanation_human_eval_v1.md. Exit codes: 0 ok, 2 bad input, 4 LLM unavailable.
+docs/results/explanation_human_eval_v1.md. Exit codes: 0 ok, 2 bad input, 3 daily quota used up,
+4 LLM unavailable.
 """
 from __future__ import annotations
 
@@ -74,7 +75,13 @@ def main(argv=None) -> int:
         from evaluation.llm_subset import PacedClient
 
         explainers["llm"] = llm_explainer(PacedClient(client, args.rpm), model=args.model)
-    kit = build_kit(load_eval_items(), explainers)
+    from evaluation.llm_subset import QuotaExhausted
+
+    try:
+        kit = build_kit(load_eval_items(), explainers)
+    except QuotaExhausted as exc:
+        print(f"stopped: {exc}\nNothing was written; run it again when the quota resets.", file=sys.stderr)
+        return 3
     paths = write_kit(kit)
     fallbacks = sum(e["fallback"] for e in kit["entries"] if e["generator"] == "llm")
     models = sorted({str(e["model_used"]) for e in kit["entries"] if e["generator"] == "llm"})

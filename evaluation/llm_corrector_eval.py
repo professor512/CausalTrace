@@ -19,6 +19,10 @@ rule-based agents (no LLM), so the LLM is called only to correct.
 Resumable: one JSON line per finished item in data/eval/results/
 eval_v1_llm_corrector.jsonl; reruns skip finished items. Gemini calls go
 through `PacedClient` (calls per minute + retries on 429 / 503 / timeouts).
+
+Only real corrections are saved: an item where an LLM call failed inside a
+correction (the provider, not the model) is not written and is retried on
+the next run; a daily-quota stop (`QuotaExhausted`) ends the run at once.
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+from evaluation.llm_subset import QuotaExhausted
 from evaluation.metrics import evaluate, evaluate_llm_records
 
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "data" / "eval" / "results"
@@ -86,11 +91,25 @@ def run_llm_corrector(items: list, llm_records: list, client, path: Path = DEFAU
     counts = {"done": 0, "errors": 0}
     for n, (kind, obj) in enumerate(todo, 1):
         started = time.monotonic()
+        name = obj.name if kind == "item" else obj["name"]
         try:
             res = evaluate([obj], corrector)[0] if kind == "item" else evaluate_llm_records([obj], corrector)[0]
+        except QuotaExhausted as exc:
+            log(f"[{n}/{len(todo)}] {name}  STOPPED: {exc}")
+            log("Nothing was saved for this item. Rerun the same command when the quota resets; it resumes here.")
+            counts["stopped_quota"] = 1
+            break
         except Exception as exc:  # noqa: BLE001 - report, keep going
             counts["errors"] += 1
             log(f"[{n}/{len(todo)}] {obj.name if kind == 'item' else obj['name']}  ERROR {exc!r}")
+            if counts["errors"] >= 3:
+                log("stopping after 3 errors; rerun to resume")
+                break
+            continue
+        if res.provider_errors:
+            counts["errors"] += 1
+            log(f"[{n}/{len(todo)}] {name}  NOT SAVED: an LLM call failed inside a correction "
+                f"({res.provider_errors[0][:120]}); retried on the next run")
             if counts["errors"] >= 3:
                 log("stopping after 3 errors; rerun to resume")
                 break

@@ -200,3 +200,64 @@ def test_llm_explainer_uses_the_requested_model():
         {"verdict": "not_failed", "original_correct": True})
     assert seen and set(seen) == {"gemini-3.5-flash-lite"}
     assert SimpleNamespace(**exp.to_dict()).generator in ("template", "llm")
+
+
+# ---------------------------------------------------------------- quota and provider errors never become results
+class _Corrector:
+    """Stand-in corrector: `fail` decides what happens on correct()."""
+
+    strategy = "fake-llm"
+
+    def __init__(self, fail):
+        self.fail = fail
+
+    def correct(self, node, trace=None):
+        exc = self.fail(node)
+        if exc is not None:
+            raise exc
+        return ReferenceCorrector().correct(node, trace)
+
+
+def test_daily_quota_stops_the_run_without_saving(items, tmp_path):
+    from evaluation.llm_subset import QuotaExhausted
+
+    out = tmp_path / "llm_corrector.jsonl"
+    logs = []
+    counts = run_llm_corrector(items, [], None, out, limit=3, log=logs.append,
+                               corrector_factory=lambda: _Corrector(lambda n: QuotaExhausted("wait 22.2 h")))
+    assert counts.get("stopped_quota") == 1 and counts["done"] == 0 and not out.exists()
+    assert "STOPPED" in logs[1] and "resumes here" in logs[2] and len(logs) == 3
+
+
+def test_provider_errors_inside_corrections_are_not_saved(items, tmp_path):
+    from causal_engine.intervention import CorrectionError
+
+    out = tmp_path / "llm_corrector.jsonl"
+    logs = []
+    broken = _Corrector(lambda n: CorrectionError("attempt 1: LLM call failed: 503 UNAVAILABLE")
+                        if n["agent_role"] == "planner" else None)
+    counts = run_llm_corrector(items, [], None, out, limit=2, log=logs.append, corrector_factory=lambda: broken)
+    assert counts["done"] == 0 and counts["errors"] == 2 and not load_results(out)
+    assert all("NOT SAVED" in m for m in logs[1:])
+    # a schema failure of the model itself IS a real result and is kept
+    model_fail = _Corrector(lambda n: CorrectionError("attempt 1: response is not a JSON object")
+                            if n["agent_role"] == "planner" else None)
+    assert run_llm_corrector(items, [], None, out, limit=1, log=logs.append,
+                             corrector_factory=lambda: model_fail)["done"] == 1
+
+
+def test_paced_client_stops_on_a_daily_quota_hint():
+    from evaluation.llm_subset import PacedClient, QuotaExhausted
+
+    class Quota:
+        def __init__(self):
+            self.models = self
+
+        def generate_content(self, **kw):
+            raise RuntimeError("429 RESOURCE_EXHAUSTED. Please retry in 79991.5s. retryDelay: '79991s'")
+
+    slept = []
+    with pytest.raises(QuotaExhausted, match="22.2 h"):
+        PacedClient(Quota(), sleep=slept.append, log=lambda m: None).generate_content(model="m", contents="x")
+    assert slept == []  # never waits a day
+    assert not issubclass(QuotaExhausted, Exception)  # agents' `except Exception` can't swallow it
