@@ -50,7 +50,12 @@ function detailMessage(detail) {
   return null
 }
 
-const KIND_BY_STATUS = { 401: 'auth', 403: 'auth', 404: 'not_found', 409: 'conflict', 422: 'validation', 503: 'unavailable' }
+// 502/504 come from a proxy in front of the API (nginx in the Docker stack,
+// CT-3.6.1) when the API is down or too slow, so they read as network/timeout.
+const KIND_BY_STATUS = {
+  401: 'auth', 403: 'auth', 404: 'not_found', 409: 'conflict', 422: 'validation',
+  502: 'network', 503: 'unavailable', 504: 'timeout',
+}
 
 export function toApiError(err) {
   if (err instanceof ApiError) return err
@@ -80,9 +85,9 @@ export function toApiError(err) {
 export function errorHint(error) {
   switch (error?.kind) {
     case 'network':
-      return 'Is the API running on port 8000? From the repo root: docker compose up -d (or uvicorn api.main:app --reload).'
+      return 'Is the API running? From the repo root: docker compose up -d (then docker compose logs api), or uvicorn api.main:app --reload for npm run dev.'
     case 'auth':
-      return 'Set VITE_API_KEY in dashboard/.env.local to a key from API_KEYS, then restart npm run dev.'
+      return 'npm run dev: set VITE_API_KEY in dashboard/.env.local to a key from API_KEYS, then restart it. Docker: DASHBOARD_API_KEY must be one of the keys in API_KEYS (docker compose up -d after editing .env).'
     case 'unavailable':
       return 'A backend dependency is unavailable (API_KEYS or GEMINI_API_KEY not configured, or the model is overloaded).'
     case 'timeout':

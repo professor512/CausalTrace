@@ -1,0 +1,11 @@
+# Not sent to the dashboard image build (context: dashboard/)
+node_modules/
+dist/
+# local env files: .env.local may hold VITE_API_KEY, which `vite build` would
+# otherwise compile into the bundle
+.env
+.env.*
+*.local
+npm-debug.log*
+Dockerfile
+.dockerignore

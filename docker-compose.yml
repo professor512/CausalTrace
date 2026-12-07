@@ -1,16 +1,17 @@
-# CausalTrace — local dev stack (CT-0.2.6)
+# CausalTrace — the full stack in one command (CT-0.2.6, CT-3.6.1)
 #
-# What this file does: describes two containers (services) and how they
-# connect. Run `docker-compose up` and both start together, on a private
-# network Docker creates for you, able to reach each other by service
-# name (e.g. the api container connects to postgres at host "postgres",
-# not "localhost").
+#   docker compose up -d --build      then open http://localhost:8080
 #
-# This is a STUB: postgres has no real schema yet (comes in CT-1.3.1),
-# and the api has no real endpoints yet (comes in CT-1.4.*). The point
-# right now is just: does the whole stack come up cleanly?
-
-version: "3.9"
+# Three containers on a private network Docker creates, reaching each other
+# by service name (the api connects to host "postgres", the dashboard's nginx
+# to host "api"):
+#
+#   browser ─▶ dashboard (nginx :8080) ─/api/*─▶ api (FastAPI :8000) ─▶ postgres (:5432)
+#
+# Works with no .env at all: every setting has a local-dev default below.
+# Copy .env.example to .env to change them. Ports are published on 127.0.0.1
+# only: the dev API key is public, and the dashboard adds it for every caller.
+# Walkthrough: docs/DOCKER_GUIDE.md.
 
 services:
 
@@ -23,18 +24,18 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-causaltrace}
       POSTGRES_DB: ${POSTGRES_DB:-causaltrace}
     ports:
-      # host_port:container_port — lets you connect from outside Docker
-      # too (e.g. a local DB GUI) at localhost:5432 if you want to peek in.
-      - "5432:5432"
+      # host_port:container_port, for scripts and pytest run from your machine
+      # (DATABASE_URL in .env). POSTGRES_PORT=5433 if 5432 is taken
+      # (e.g. a native Postgres; docs/DOCKER_GUIDE.md §7).
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       # Named volume = data survives container restarts/rebuilds.
-      # Without this, wiping the container wipes your database.
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-causaltrace}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-causaltrace} -d ${POSTGRES_DB:-causaltrace}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   api:
     build:
@@ -44,11 +45,14 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-causaltrace}:${POSTGRES_PASSWORD:-causaltrace}@postgres:5432/${POSTGRES_DB:-causaltrace}
-      API_KEYS: ${API_KEYS:-}
+      # name:key pairs; the default matches .env.example and DASHBOARD_API_KEY below
+      API_KEYS: ${API_KEYS:-dev:dev-secret-change-me}
+      # optional: only the LLM corrector / LLM explanations need it
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # apply the schema + seed the test cases on startup (CT-1.7.4)
       AUTO_INIT_SCHEMA: ${AUTO_INIT_SCHEMA:-1}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       # live-reload only the code the API imports
       - ./api:/app/api
@@ -60,6 +64,28 @@ services:
       - ./data/failure_classifier:/app/data/failure_classifier
     depends_on:
       postgres:
+        condition: service_healthy
+    healthcheck:
+      # healthy = the app finished startup (schema applied, cases seeded) and serves /health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  dashboard:
+    build:
+      context: ./dashboard
+    container_name: causaltrace-dashboard
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:8000
+      # must be one of the keys in API_KEYS (the part after "name:")
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:-dev-secret-change-me}
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8080}:80"
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:
