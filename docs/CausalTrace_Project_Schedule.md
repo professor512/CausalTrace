@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 52% (3.1 done, 3.2: 4/5 + 3.2.4 in progress, 3.3 done: 14/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 63% (3.1, 3.3, 3.4 done; 3.2: 4/5 + 3.2.4 in progress: 17/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -321,12 +321,12 @@ section's.
   Status: Done | Owner: | Notes: api/client.js — all 10 endpoints, X-API-Key, long timeouts for replay/explain, ApiError kinds + hints (422 flattened); ApiProvider/useApi, useRequest (abort, reload, keeps data); config via VITE_API_KEY / proxy
 
 ### 3.4 Screen 1 — Trace List
-- [ ] `CT-3.4.1` Table of all runs: status, timestamp, duration
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.4.2` Row click navigates to Screen 2
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.4.3` Basic filtering/sorting (by status, date)
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.4.1` Table of all runs: status, timestamp, duration
+  Status: Done | Owner: | Notes: RunsTable: run, test case, outcome, status, injected failure, started, duration, created by; 25/page with pagination; GET /runs now returns test_case_name; docs/CausalTrace_Dashboard.md §4
+- [x] `CT-3.4.2` Row click navigates to Screen 2
+  Status: Done | Owner: | Notes: whole row opens /runs/:id (cmd/ctrl-click = new tab); run id is a keyboard-focusable link; back returns to the same filtered page
+- [x] `CT-3.4.3` Basic filtering/sorting (by status, date)
+  Status: Done | Owner: | Notes: outcome / run status / injected failure / date range filters, Started & Duration column sort; server-side via new GET /runs params (is_correct, started_from/to, sort, order); state in the URL (lib/runQuery.js, tested)
 
 ### 3.5 Screen 2 — Trace Detail / Flow Bar
 - [ ] `CT-3.5.1` DAG layout left-to-right using D3.js
