@@ -5,8 +5,8 @@ Runs every synthetic scenario (classifier/scenarios.py: 4 intents x every
 fixture order x several phrasings x one fault per run, all 5 roles), scores
 blame with the reference corrector, and writes:
 
-    data/failure_classifier/dataset_v1.csv       classifier rows (blamed + labelled)
-    data/failure_classifier/dataset_v1_card.md   counts per class / hook / drop reason
+    data/failure_classifier/dataset_v2.csv       classifier rows (blamed + labelled)
+    data/failure_classifier/dataset_v2_card.md   counts per class / hook / drop reason
 
 No Postgres, no API key, ~10 s. Deterministic.
 

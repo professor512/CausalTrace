@@ -34,7 +34,7 @@ from classifier.dataset import DEFAULT_DATASET_PATH, build_dataset, load_rows  #
 from classifier.evaluate import evaluate, render_report  # noqa: E402
 from classifier.model import DEFAULT_ARTIFACT_PATH, BACKENDS, train_default_classifier  # noqa: E402
 
-DEFAULT_REPORT = Path(ROOT) / "docs" / "results" / "failure_classifier_v1.md"
+DEFAULT_REPORT = Path(ROOT) / "docs" / "results" / "failure_classifier_v2.md"  # v1 report kept as the Phase 3 record
 
 
 def main(argv=None) -> int:
