@@ -82,7 +82,7 @@ from causal_engine.intervention import (  # noqa: E402
     get_node,
 )
 from causal_engine.outcome import BROKE, FIXED, STILL_CORRECT, compare_outcome  # noqa: E402
-from causal_engine.replay import AGENT_SEQUENCE, ReplayedRun, replay_from  # noqa: E402
+from causal_engine.replay import AGENT_SEQUENCE, ReplayedRun, replay_from, validate_trace  # noqa: E402
 
 # Run-level verdicts
 NOT_FAILED = "not_failed"
@@ -509,8 +509,9 @@ def score_trace(
     agents: Optional[Mapping[str, Callable[..., dict]]] = None,
     llm_client: Any = None,
 ) -> BlameReport:
-    """Blame every node of one trace (CT-2.3.3)."""
-    td = as_trace_dict(trace)
+    """Blame every node of one trace (CT-2.3.3). A malformed trace raises
+    causal_engine.replay.MalformedTraceError before any correction (CT-4.5.4)."""
+    td = validate_trace(as_trace_dict(trace))
     original_correct = _is_correct(get_node(td, "executor")["output"], test_case)
     evidence = intervene_each_node(td, corrector, test_case, trials=trials, agents=agents, llm_client=llm_client)
 

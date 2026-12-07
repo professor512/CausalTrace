@@ -277,7 +277,8 @@ def _strip_fences(text: str) -> str:
     return t.strip()
 
 
-PROMPT_VERSION = "corrector-v2"  # v2 (CT-4.4.1): read-only data access, no-compensation rules
+PROMPT_VERSION = "corrector-v3"  # v2 (CT-4.4.1): read-only data access, no-compensation rules;
+# v3 (CT-4.5.4): the critic's refund check gets the order record too
 
 
 def read_only_context(role: str, node_input: dict) -> Optional[dict]:
@@ -290,8 +291,14 @@ def read_only_context(role: str, node_input: dict) -> Optional[dict]:
     effects, for the id the agent was given by its upstream input, never
     for anything taken from the faulty output, so it reveals nothing about
     the fault.
+
+    Which agents read what (agents/*.py): the tool caller reads the order
+    record for every call; the critic reads it for a refund (it checks the
+    refunded amount against `order_total`, agents/critic.py).
     """
-    if role != "tool_caller":
+    if role == "critic" and (node_input or {}).get("query_type") != "refund":
+        return None
+    if role not in ("tool_caller", "critic"):
         return None
     from tool_caller import OrderNotFoundError, lookup_order
 

@@ -33,7 +33,7 @@ def test_unknown_ids_and_other_roles():
         "order_record": None, "lookup_error": "No such order_id: '9999'"}
     assert read_only_context("tool_caller", {"order_id": None}) is None
     trace = _trace("injected-stale-retrieval-1")
-    for role in ("planner", "retriever", "critic", "executor"):
+    for role in ("planner", "retriever", "critic", "executor"):  # return eligibility: no hidden reads
         assert read_only_context(role, _node(trace, role)["input"]) is None
         assert "Data this agent reads" not in build_prompt(_node(trace, role))
 
@@ -44,7 +44,7 @@ def test_no_compensation_rules():
     assert "IN YOUR INPUT" in critic and "retriever's job" in critic
     assert "never fill a gap" in critic
     assert "never answer the customer's question" in build_prompt(_node(trace, "executor"))
-    assert PROMPT_VERSION == "corrector-v2"
+    assert PROMPT_VERSION == "corrector-v3"
 
 
 class ReadingModel:
@@ -84,3 +84,14 @@ def test_refund_misses_become_attributable_when_the_amount_can_be_read():
 def test_prompt_mentions_the_amount_source():
     prompt = build_prompt(_node(_trace("injected-schema-mismatch-1"), "tool_caller"))
     assert re.search(r"amount is the order's order_total", prompt)
+
+
+def test_critic_reads_the_order_record_only_for_refunds():
+    """v3 (CT-4.5.4): the critic checks a refund amount against order_total,
+    which it reads internally; its corrector gets the same read."""
+    refund = _node(_trace("injected-schema-mismatch-1"), "critic")
+    reads = read_only_context("critic", refund["input"])
+    assert reads["order_record"]["order_total"] == 49.99
+    assert "Data this agent reads" in build_prompt(refund)
+    stale = _node(_trace("injected-stale-retrieval-1"), "critic")  # return eligibility: no hidden read
+    assert read_only_context("critic", stale["input"]) is None

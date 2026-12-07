@@ -34,6 +34,7 @@ from api.db.explanation_store import load_explanation, save_explanation  # noqa:
 from api.db.replay_store import list_replay_batches, load_replay_batch  # noqa: E402
 from explain.facts import build_facts  # noqa: E402
 from explain.generator import GENERATORS, LLMExplainer, template_explanation  # noqa: E402
+from causal_engine.llm_resilience import StopRun  # noqa: E402
 
 
 class ExplainRequestError(ValueError):
@@ -67,8 +68,15 @@ def explain_run(session: Session, run_id: str, *, replay_batch_id: Optional[str]
     if generator == "template":
         explanation = template_explanation(facts)
     else:
-        client = llm_client if llm_client is not None else services.get_llm_client()  # LLMUnavailableError
-        explanation = LLMExplainer(client).explain(facts)
+        client = llm_client if llm_client is not None else services.get_resilient_client(
+            services.EXPLAIN_DEADLINE_S)  # LLMUnavailableError
+        try:
+            explanation = LLMExplainer(client).explain(facts)
+        except StopRun as exc:
+            # CT-4.5.4: quota used up / key rejected / time budget spent. Unlike a
+            # blame score, an explanation has an honest fallback: the template, built
+            # from the same facts and checked by the same guardrails, with the reason.
+            explanation = template_explanation(facts, fallback_reason=f"LLM stopped: {exc}")
 
     explanation_id = None
     if save:
