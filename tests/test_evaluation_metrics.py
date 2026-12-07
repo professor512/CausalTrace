@@ -281,3 +281,31 @@ def test_same_name_in_both_sources_is_run_twice(items, tmp_path):
     keys = [(r["source"], r["name"]) for r in load_results(out)]
     assert ("deterministic", twin.name) in keys and ("llm_trace", twin.name) in keys
     assert len(keys) == len(set(keys))
+
+
+def test_a_rejected_key_stops_the_run_with_the_real_message():
+    from evaluation.llm_subset import KeyRejected, PacedClient
+
+    class Rejected:
+        def __init__(self):
+            self.models = self
+
+        def generate_content(self, **kw):
+            raise RuntimeError("400 INVALID_ARGUMENT. {'error': {'message': 'API key not valid. Please pass a "
+                               "valid API key.', 'status': 'INVALID_ARGUMENT', 'reason': 'API_KEY_INVALID'}}")
+
+    with pytest.raises(KeyRejected, match="API key not valid"):
+        PacedClient(Rejected(), sleep=lambda s: None, log=lambda m: None).generate_content(model="m", contents="x")
+
+    logs = []
+
+    class Bad:
+        def __init__(self):
+            self.models = self
+
+        def generate_content(self, **kw):
+            raise RuntimeError("400 INVALID_ARGUMENT: model 'gemini-x' not found")
+
+    with pytest.raises(RuntimeError):
+        PacedClient(Bad(), sleep=lambda s: None, log=logs.append).generate_content(model="m", contents="x")
+    assert logs and "not retried" in logs[0] and "gemini-x" in logs[0]

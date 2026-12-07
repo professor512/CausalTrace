@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
-from evaluation.llm_subset import QuotaExhausted
+from evaluation.llm_subset import StopRun
 from evaluation.metrics import evaluate, evaluate_llm_records
 
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "data" / "eval" / "results"
@@ -97,9 +97,9 @@ def run_llm_corrector(items: list, llm_records: list, client, path: Path = DEFAU
         name = obj.name if kind == "item" else obj["name"]
         try:
             res = evaluate([obj], corrector)[0] if kind == "item" else evaluate_llm_records([obj], corrector)[0]
-        except QuotaExhausted as exc:
+        except StopRun as exc:
             log(f"[{n}/{len(todo)}] {name}  STOPPED: {exc}")
-            log("Nothing was saved for this item. Rerun the same command when the quota resets; it resumes here.")
+            log("Nothing was saved for this item. Fix the cause (quota reset / key), then rerun; it resumes here.")
             counts["stopped_quota"] = 1
             break
         except Exception as exc:  # noqa: BLE001 - report, keep going

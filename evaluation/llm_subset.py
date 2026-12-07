@@ -60,12 +60,26 @@ MAX_WAITS = 6  # temporary-error retries per call before the error reaches the a
 MAX_HINT_WAIT_S = 300.0  # a longer retry hint means a daily quota is used up: stop, don't wait
 
 
-class QuotaExhausted(BaseException):
+class StopRun(BaseException):
+    """Stop the whole LLM run now; nothing is saved for the current item.
+    A BaseException on purpose: the agents and the LLM corrector catch
+    `Exception` and would otherwise turn it into a fallback or a failed
+    correction, i.e. a wrong result. The run loops catch it and stop
+    cleanly; the next run resumes."""
+
+
+class QuotaExhausted(StopRun):
     """The provider asked for a wait longer than MAX_HINT_WAIT_S (a daily
-    quota is used up). A BaseException on purpose: the agents and the LLM
-    corrector catch `Exception` and would otherwise turn it into a fallback
-    or a failed correction, i.e. a wrong result. The run loops catch it, stop
-    cleanly, and the next run resumes."""
+    quota is used up)."""
+
+
+class KeyRejected(StopRun):
+    """The provider rejected the API key or the project (invalid key, no
+    permission, API not enabled): every further call would fail the same way."""
+
+
+_KEY_REJECTED = ("API_KEY_INVALID", "API key not valid", "PERMISSION_DENIED", "UNAUTHENTICATED",
+                 "SERVICE_DISABLED", "has not been used in project", "401", "403")
 
 
 def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
@@ -104,11 +118,15 @@ class PacedClient:
             try:
                 return self._client.models.generate_content(**kwargs)
             except Exception as exc:  # noqa: BLE001 - classify, retry or re-raise
+                text = f"{exc}"
+                if any(marker in text for marker in _KEY_REJECTED):
+                    raise KeyRejected(f"the provider rejected the API key / project: {text[:240]}") from exc
                 delay = _retry_delay(exc, waits)
                 if delay is not None and delay > MAX_HINT_WAIT_S:
                     raise QuotaExhausted(f"the provider asks to wait {delay / 3600:.1f} h, so a daily quota is "
                                          f"probably used up: {str(exc)[:160]}") from exc
                 if delay is None or waits >= MAX_WAITS:
+                    self._log(f"    provider error (not retried): {type(exc).__name__}: {text[:240]}")
                     raise
                 waits += 1
                 self.retries += 1
@@ -252,9 +270,9 @@ def generate_llm_subset(items: list[EvalItem], client, path: Path = DEFAULT_LLM_
         started = time.monotonic()
         try:
             rec = label_llm_item(item, client, clean_cache, run)
-        except QuotaExhausted as exc:
+        except StopRun as exc:
             log(f"[{n}/{len(todo)}] {item.name}  STOPPED: {exc}")
-            log("Nothing was saved for this item. Rerun the same command when the quota resets; it resumes here.")
+            log("Nothing was saved for this item. Fix the cause (quota reset / key), then rerun; it resumes here.")
             counts["stopped_quota"] = 1
             break
         except Exception as exc:  # noqa: BLE001 - keep going; report and count

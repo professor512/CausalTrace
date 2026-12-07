@@ -75,12 +75,13 @@ def main(argv=None) -> int:
         from evaluation.llm_subset import PacedClient
 
         explainers["llm"] = llm_explainer(PacedClient(client, args.rpm), model=args.model)
-    from evaluation.llm_subset import QuotaExhausted
+    from evaluation.llm_subset import StopRun
 
     try:
         kit = build_kit(load_eval_items(), explainers)
-    except QuotaExhausted as exc:
-        print(f"stopped: {exc}\nNothing was written; run it again when the quota resets.", file=sys.stderr)
+    except StopRun as exc:
+        print(f"stopped: {exc}\nNothing was written; fix the cause (quota reset / key) and run it again.",
+              file=sys.stderr)
         return 3
     paths = write_kit(kit)
     fallbacks = sum(e["fallback"] for e in kit["entries"] if e["generator"] == "llm")
