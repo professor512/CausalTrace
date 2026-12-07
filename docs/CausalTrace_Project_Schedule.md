@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 46% (4.1, 4.2 done, 4.2.2 skipped: 12/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 54% (4.1, 4.2 done, 4.2.2 skipped, 4.3.2 + 4.3.5 done; 4.3.1/4.3.3/4.3.4 need the LLM-corrector run and team scoring: 14/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -308,7 +308,7 @@ section's.
 - [x] `CT-3.2.3` 🔴 Build guardrails against hallucinated claims: explanation must reference only fields present in the causal test result
   Status: Done | Owner: | Notes: explain/guardrails.py — 9 code-enforced checks (citations exist; numbers/agents/failure types match cited facts; causal claims only for blamed agents; no trace-content vocabulary; quotes; coverage); red-team test table; never returns an unguarded LLM explanation (template fallback)
 - [ ] `CT-3.2.4` 🧪 Human eval pass: read 10–15 generated explanations, flag any unsupported claims
-  Status: On Hold | Owner: | Notes: ON HOLD until priority Gemini keys (free-tier 503s; may fold into CT-4.3.3, the blind human eval). Before rerunning: add a per-call timeout + per-item progress/resume to scripts/explanation_eval.py. Kit done — scripts/explanation_eval.py (15 runs, every verdict + agent; review sheet + CSV + --summarize); template baseline committed. REMAINING: run with GEMINI_API_KEY, human review of the LLM sheet, record rate in Explanation_Generator.md §5
+  Status: On Hold | Owner: | Notes: to be completed by CT-4.3.3's blind review (same reviews; kit with --llm works on the current key with --rpm pacing). Was: ON HOLD until priority Gemini keys (free-tier 503s; may fold into CT-4.3.3, the blind human eval). Before rerunning: add a per-call timeout + per-item progress/resume to scripts/explanation_eval.py. Kit done — scripts/explanation_eval.py (15 runs, every verdict + agent; review sheet + CSV + --summarize); template baseline committed. REMAINING: run with GEMINI_API_KEY, human review of the LLM sheet, record rate in Explanation_Generator.md §5
 - [x] `CT-3.2.5` `POST /runs/{id}/explain` API endpoint
   Status: Done | Owner: | Notes: + GET /runs/{id}/explanations[/{id}]; explanations table (schema_phase3.sql, FK to replay batch); api/explain_service.py; scripts/explain_run.py (incl. offline --case); 404/409/422/503 handling
 
@@ -386,15 +386,15 @@ section's.
 
 ### 4.3 Evaluation & Metrics 🧪
 - [ ] `CT-4.3.1` Blame-attribution accuracy: does the top-blamed node match ground truth?
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.3.2` Failure classifier precision/recall per class on held-out set
-  Status: Not Started | Owner: | Notes:
+  Status: In Progress | Owner: | Notes: evaluation/metrics.py + scripts/run_evaluation.py → docs/results/eval_v1_metrics.md. Reference corrector (oracle; test): top-1 100%, exact 99.1%, 0% false alarms, joints 27/31 (misses: latent faults in agents that never ran). REMAINING: LLM-corrector run (`--corrector llm --rpm 8`, ~1 h)
+- [x] `CT-4.3.2` Failure classifier precision/recall per class on held-out set
+  Status: Done | Owner: | Notes: conditional 98.2% (macro-F1 0.985), end to end 97.4%; single faults 100% on seen and unseen fault values; only errors: 9 `other` → context_truncation in two-fault runs; per-class P/R/F1 in docs/results/eval_v1_metrics.md §2
 - [ ] `CT-4.3.3` Explanation quality: human eval rubric (accuracy, groundedness, clarity) scored by team members blind to which run is which
-  Status: Not Started | Owner: | Notes:
+  Status: In Progress | Owner: | Notes: kit done (evaluation/human_eval.py, scripts/explanation_human_eval.py): 24 test items × template/LLM, blind ids, rubric, --summarize with reviewer agreement. REMAINING: build with --llm, ≥2 team members score, summarize. Completes CT-3.2.4
 - [ ] `CT-4.3.4` Replay runtime/cost benchmarking (time + LLM cost per full-trace blame scoring)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.3.5` Compare against a naive baseline (e.g. "blame the last node" or "blame node with lowest critic score") to demonstrate causal method adds value
-  Status: Not Started | Owner: | Notes:
+  Status: In Progress | Owner: | Notes: reference: 4.9 corrections, 1 replay, ≈20 ms per run (by trace length in the results). REMAINING: LLM-corrector tokens and time per run (same run as 4.3.1)
+- [x] `CT-4.3.5` Compare against a naive baseline (e.g. "blame the last node" or "blame node with lowest critic score") to demonstrate causal method adds value
+  Status: Done | Owner: | Notes: same information for all (trace + "answer wrong"): log heuristic 52.5% (best), first agent 35%, majority role 34%, last agent 26%, random 25% vs CausalTrace 100% (reference); paired McNemar p ≈ 1e-67; most faults leave no error in the logs. Re-check with the LLM corrector numbers
 
 ### 4.4 Refinement
 - [ ] `CT-4.4.1` Refine blame score formula based on 4.3.1 results
