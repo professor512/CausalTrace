@@ -40,6 +40,8 @@ from api.db.models import Run, TestCase  # noqa: E402
 from api.db.persistence import RunNotFoundError, load_trace_dict  # noqa: E402
 from api.db.replay_store import save_replay_batch  # noqa: E402
 from api import services  # noqa: E402  (module ref so tests can monkeypatch get_llm_client)
+from causal_engine.llm_resilience import provider_errors  # noqa: E402
+from causal_engine.replay import MalformedTraceError  # noqa: E402
 from causal_engine.blame import BlameReport, score_trace  # noqa: E402
 from causal_engine.intervention import NodeNotFoundError, ReferenceCorrector, get_node  # noqa: E402
 
@@ -109,7 +111,9 @@ def make_corrector(name: str, *, rpm: float = 0):
     if name == "llm":
         from causal_engine.llm_corrector import LLMCorrector
 
-        return LLMCorrector(services.get_llm_client(), min_interval_s=60.0 / rpm if rpm else 0.0)
+        # pacing, retries and the request deadline live in the resilient client (CT-4.5.4)
+        return LLMCorrector(services.get_resilient_client(services.REPLAY_DEADLINE_S),
+                            min_interval_s=60.0 / rpm if rpm else 0.0)
     raise ReplayRequestError(f"unknown corrector {name!r}; use one of {CORRECTORS}")
 
 
@@ -146,7 +150,15 @@ def replay_run(
     corr = make_corrector(corrector, rpm=rpm)
 
     started = datetime.now(timezone.utc)
-    report = score_trace(trace, corr, correctness_of(case), trials=trials, joint_fallback=joint_fallback)
+    try:
+        report = score_trace(trace, corr, correctness_of(case), trials=trials, joint_fallback=joint_fallback)
+    except MalformedTraceError as exc:
+        raise ReplayRequestError(f"the stored trace can't be replayed: {exc}") from exc
+    failed_calls = provider_errors(report.to_dict())
+    if failed_calls:  # CT-4.5.4: the provider's outage, not the model's corrections
+        raise services.LLMUnavailableError(
+            f"the LLM call failed in {len(failed_calls)} correction(s) (first: {failed_calls[0][:160]}); "
+            "nothing was saved. Retry later, or use the reference corrector.")
     classification_error = classify_report_in_place(report, trace) if classify else None
     finished = datetime.now(timezone.utc)
 

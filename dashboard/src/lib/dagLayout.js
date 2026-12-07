@@ -22,6 +22,13 @@ export const DEFAULT_GEOMETRY = {
   padX: 6,
 }
 
+// CT-4.5.2: the flow bar scales its SVG to the card's width, which made a
+// long DAG unreadably small (a 20-agent chain at 30%). It never draws below
+// this scale; past that, the card scrolls sideways instead.
+export const MIN_RENDER_SCALE = 0.75
+
+export const minRenderWidth = (layout) => Math.round(layout.width * MIN_RENDER_SCALE)
+
 export function layoutDag(nodes, edges, geometry = {}) {
   const g = { ...DEFAULT_GEOMETRY, ...geometry }
   const ordered = [...nodes].sort(
@@ -42,8 +49,9 @@ export function layoutDag(nodes, edges, geometry = {}) {
   const queue = ordered.filter((n) => incoming.get(n.id) === 0).map((n) => n.id)
   for (const id of queue) layer.set(id, 0)
   const remaining = new Map(incoming)
-  while (queue.length) {
-    const id = queue.shift()
+  // index pointer, not queue.shift(): linear in nodes + edges (CT-4.5.2)
+  for (let head = 0; head < queue.length; head += 1) {
+    const id = queue[head]
     for (const next of out.get(id)) {
       layer.set(next, Math.max(layer.get(next) ?? 0, layer.get(id) + 1))
       remaining.set(next, remaining.get(next) - 1)

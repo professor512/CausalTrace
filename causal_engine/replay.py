@@ -75,6 +75,61 @@ from stage_inputs import (  # noqa: E402
 AGENT_SEQUENCE = ("planner", "retriever", "tool_caller", "critic", "executor")
 
 
+class MalformedTraceError(ValueError):
+    """A trace that can't be replayed as recorded (CT-4.5.4). Raised before any
+    correction runs, with every problem named, instead of a KeyError deep inside."""
+
+
+def validate_trace(trace: TraceLike) -> dict:
+    """Check the structure replay relies on; returns the trace dict.
+
+    Each node needs a unique node_id and agent_role (a known role), a distinct
+    sequence_index, an object `input`, and an `output` field (an object, or
+    null for an agent that produced nothing). Edges may only connect nodes of
+    the trace."""
+    td = as_trace_dict(trace)
+    nodes = td.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        raise MalformedTraceError("the trace has no nodes")
+    problems: list[str] = []
+    seen_ids, seen_roles, seen_seq = set(), set(), set()
+    for i, n in enumerate(nodes):
+        where = f"node {i}"
+        if not isinstance(n, Mapping):
+            problems.append(f"{where} is not an object")
+            continue
+        nid, role = n.get("node_id"), n.get("agent_role")
+        where = f"node {i} ({role or '?'})"
+        if not nid:
+            problems.append(f"{where} has no node_id")
+        elif nid in seen_ids:
+            problems.append(f"{where} repeats node_id {nid}")
+        seen_ids.add(nid)
+        if role not in AGENT_SEQUENCE:
+            problems.append(f"{where} has unknown agent_role {role!r} (known: {', '.join(AGENT_SEQUENCE)})")
+        elif role in seen_roles:
+            problems.append(f"{where} repeats agent_role {role!r}")
+        seen_roles.add(role)
+        seq = n.get("sequence_index")
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            problems.append(f"{where} has no integer sequence_index")
+        elif seq in seen_seq:
+            problems.append(f"{where} repeats sequence_index {seq}")
+        seen_seq.add(seq)
+        if not isinstance(n.get("input"), Mapping):
+            problems.append(f"{where} input is not an object")
+        if "output" not in n:
+            problems.append(f"{where} has no output field")
+        elif n["output"] is not None and not isinstance(n["output"], Mapping):
+            problems.append(f"{where} output is neither an object nor null")
+    for e in td.get("edges") or []:
+        if not isinstance(e, Mapping) or e.get("source_node_id") not in seen_ids or e.get("target_node_id") not in seen_ids:
+            problems.append(f"edge {e!r} doesn't connect two nodes of this trace")
+    if problems:
+        raise MalformedTraceError("; ".join(problems[:8]) + (f"; +{len(problems) - 8} more" if len(problems) > 8 else ""))
+    return td
+
+
 class ReplayError(RuntimeError):
     """The trace and intervention can't be replayed (inconsistent input)."""
 

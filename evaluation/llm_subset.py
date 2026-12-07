@@ -48,7 +48,6 @@ from typing import Callable, Optional
 
 from causal_engine.cases import run_case
 from evaluation.dataset import EvalItem, _true_policy  # noqa: F401  (re-exported for tests)
-from explain.generator import transient_delay
 
 DEFAULT_LLM_PATH = Path(__file__).resolve().parents[1] / "data" / "eval" / "eval_v1_llm.jsonl"
 PER_TYPE = 6
@@ -56,82 +55,16 @@ GOLDEN_N = 6
 MAX_CONSECUTIVE_ERRORS = 3
 
 
-MAX_WAITS = 6  # temporary-error retries per call before the error reaches the agent
-MAX_HINT_WAIT_S = 300.0  # a longer retry hint means a daily quota is used up: stop, don't wait
-
-
-class StopRun(BaseException):
-    """Stop the whole LLM run now; nothing is saved for the current item.
-    A BaseException on purpose: the agents and the LLM corrector catch
-    `Exception` and would otherwise turn it into a fallback or a failed
-    correction, i.e. a wrong result. The run loops catch it and stop
-    cleanly; the next run resumes."""
-
-
-class QuotaExhausted(StopRun):
-    """The provider asked for a wait longer than MAX_HINT_WAIT_S (a daily
-    quota is used up)."""
-
-
-class KeyRejected(StopRun):
-    """The provider rejected the API key or the project (invalid key, no
-    permission, API not enabled): every further call would fail the same way."""
-
-
-_KEY_REJECTED = ("API_KEY_INVALID", "API key not valid", "PERMISSION_DENIED", "UNAUTHENTICATED",
-                 "SERVICE_DISABLED", "has not been used in project")
-
-
-def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
-    delay = transient_delay(exc, waits)
-    if delay is not None:
-        return delay
-    text = f"{type(exc).__name__} {exc}".lower()
-    if "timeout" in text or "timed out" in text:
-        return min(10.0 * (waits + 1), 60.0)
-    return None
-
-
-class PacedClient:
-    """Wraps a google-genai client: at most `rpm` generate_content calls per
-    minute, and temporary errors retried with backoff (MAX_WAITS times)
-    before they reach the agent. `clock`/`sleep` are injectable for tests."""
-
-    def __init__(self, client, rpm: float = 0.0, *, clock: Callable = time.monotonic, sleep: Callable = time.sleep,
-                 log: Callable = print):
-        self._client, self._interval = client, (60.0 / rpm if rpm else 0.0)
-        self._clock, self._sleep, self._log = clock, sleep, log
-        self._last: Optional[float] = None
-        self.models = self
-        self.calls = 0
-        self.retries = 0
-
-    def generate_content(self, **kwargs):
-        waits = 0
-        while True:
-            if self._interval and self._last is not None:
-                wait = self._last + self._interval - self._clock()
-                if wait > 0:
-                    self._sleep(wait)
-            self._last = self._clock()
-            self.calls += 1
-            try:
-                return self._client.models.generate_content(**kwargs)
-            except Exception as exc:  # noqa: BLE001 - classify, retry or re-raise
-                text = f"{exc}"
-                if any(marker in text for marker in _KEY_REJECTED):
-                    raise KeyRejected(f"the provider rejected the API key / project: {text[:240]}") from exc
-                delay = _retry_delay(exc, waits)
-                if delay is not None and delay > MAX_HINT_WAIT_S:
-                    raise QuotaExhausted(f"the provider asks to wait {delay / 3600:.1f} h, so a daily quota is "
-                                         f"probably used up: {str(exc)[:160]}") from exc
-                if delay is None or waits >= MAX_WAITS:
-                    self._log(f"    provider error (not retried): {type(exc).__name__}: {text[:240]}")
-                    raise
-                waits += 1
-                self.retries += 1
-                self._log(f"    provider error, retry {waits}/{MAX_WAITS} in {delay:.0f}s: {str(exc)[:100]}")
-                self._sleep(delay)
+from causal_engine.llm_resilience import (  # noqa: E402,F401  (moved in CT-4.5.4; re-exported)
+    MAX_HINT_WAIT_S,
+    MAX_WAITS,
+    DeadlineExceeded,
+    KeyRejected,
+    PacedClient,
+    QuotaExhausted,
+    StopRun,
+    _retry_delay,
+)
 
 
 def _spread(name: str) -> str:

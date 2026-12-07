@@ -30,7 +30,12 @@ export function shortId(id) {
 
 export function formatPercent(fraction, digits = 0) {
   if (fraction === null || fraction === undefined || !Number.isFinite(Number(fraction))) return '—'
-  return `${(100 * Number(fraction)).toFixed(digits)}%`
+  const pct = 100 * Number(fraction)
+  // CT-4.5.2: with many agents a small non-zero share rounded to "0%" while its
+  // box took the first blame color; say "<1%" so the text and the color agree.
+  const floor = 10 ** -digits
+  if (pct > 0 && Number(pct.toFixed(digits)) === 0) return `<${floor.toFixed(digits)}%`
+  return `${pct.toFixed(digits)}%`
 }
 
 // Run correctness -> pill tone + label (status colors never carry meaning alone).

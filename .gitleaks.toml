@@ -1,0 +1,20 @@
+# Secret scan config (CT-4.5.3): gitleaks' default rules, plus the placeholder
+# values this repo commits on purpose. Real keys live only in .env / .env.local
+# (git-ignored) or CI secrets.
+title = "CausalTrace gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "documented placeholders and test fixtures, not secrets"
+regexes = [
+  '''dev-secret-change-me''',
+  '''your[-_]?(gemini[-_])?(api[-_])?key[-_]?here''',
+  '''secret[12]''',
+  '''right-key|wrong-key|test-secret''',
+]
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)package-lock\.json$''',
+]

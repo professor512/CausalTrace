@@ -1,6 +1,6 @@
 import { linkHorizontal } from 'd3'
 import { useId, useMemo } from 'react'
-import { layoutDag } from '../lib/dagLayout.js'
+import { layoutDag, minRenderWidth } from '../lib/dagLayout.js'
 import { describeNode } from '../lib/flow.js'
 import { INK } from '../theme/tokens.js'
 
@@ -32,7 +32,7 @@ export default function FlowBar({ nodes, edges, selectedId, onSelect }) {
     <svg
       className="ct-flow"
       viewBox={`0 0 ${layout.width} ${layout.height}`}
-      style={{ maxWidth: layout.width }}
+      style={{ maxWidth: layout.width, minWidth: minRenderWidth(layout) }}
       role="group"
       aria-label="Agent flow, colored by blame"
     >

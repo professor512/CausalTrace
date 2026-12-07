@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 69% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring; 4.4.1, 4.4.2 done; 4.4.3 waits for 4.3.3: 18/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 81% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring; 4.4.1, 4.4.2 done; 4.4.3 waits for 4.3.3; 4.5.2–4.5.4 done, 4.5.1 bug bash with the team: 21/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -406,13 +406,13 @@ section's.
 
 ### 4.5 QA & Hardening
 - [ ] `CT-4.5.1` Full bug bash across dashboard + API (assign each team member a section to break)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.5.2` Performance test with larger/deeper DAGs (10+ nodes, longer pipelines)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.5.3` Security pass: API auth, secrets not leaked in logs/frontend, dependency vulnerability scan
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.5.4` Error handling review: what happens on LLM API failure, malformed trace, replay timeout
-  Status: Not Started | Owner: | Notes:
+  Status: In Progress | Owner: team | Notes: kit ready: docs/CausalTrace_Bug_Bash.md (4 sections — Screen 1, Screen 2 + replay/explain, Screen 3, API + Docker — with checklists, severity S1–S4, results table) + .github/ISSUE_TEMPLATE/bug_report.md. Assign owners, run the bash, file issues labelled `bug-bash`, triage (S1/S2 fixed before the demo)
+- [x] `CT-4.5.2` Performance test with larger/deeper DAGs (10+ nodes, longer pipelines)
+  Status: Done | Owner: | Notes: docs/CausalTrace_Performance.md. Layout + flow bar: 5–200-node chains and fan DAGs render in ≤ 10 ms; fixed: long DAGs shrank to unreadable (now ≥ 75% scale + sideways scroll), "0%" on tinted boxes (now "<1%"), O(n²) layout queue. Scoring 15.5 ms median per trace (reference); LLM replays bounded by provider latency + time budget. Limit: the replay engine re-runs the 5 pipeline roles, so 10+ agent traces are refused up front (422, with the reason); generic replay = design change (options in §4)
+- [x] `CT-4.5.3` Security pass: API auth, secrets not leaked in logs/frontend, dependency vulnerability scan
+  Status: Done | Owner: | Notes: docs/CausalTrace_Security.md. Every route except /health needs a key (test reads the route list from the app; fails closed); provider error texts redacted of keys before logs/exceptions/stored reports/HTTP; smoke test check 8: key not in any served dashboard file; CI greps container logs; new CI job: pip-audit, npm audit (shipped, high+), gitleaks over full history
+- [x] `CT-4.5.4` Error handling review: what happens on LLM API failure, malformed trace, replay timeout
+  Status: Done | Owner: | Notes: docs/CausalTrace_Error_Handling.md. Fixed: replays touched by a provider outage were stored as results → refused (503, nothing saved); LLM runs whose agents fell back were stored as LLM runs → refused; malformed traces crashed (500) → validate_trace, 422 with the problems listed; no time limit → per-request budgets (504). Quota/key stops → 503; explanations fall back to the template with the reason. Also corrector prompt v3: critic gets the order record for refunds (leftover from 4.4.1; LLM measurement pending, with 4.4.3)
 
 ### 4.6 Phase 4 Wrap-up
 - [ ] `CT-4.6.1` 📄 Write up evaluation results as an internal report (becomes the paper's Results section skeleton)

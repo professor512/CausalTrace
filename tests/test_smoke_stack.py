@@ -95,7 +95,7 @@ def test_passes_against_a_healthy_stack(stack, capsys):
     base, state = stack()
     assert smoke_stack.main(["--dashboard-url", base, "--api-url", f"{base}/direct", "--wait", "5"]) == 0
     out = capsys.readouterr().out
-    assert "ALL 7 CHECKS PASSED" in out and f"{base}/runs/{RUN_ID}" in out
+    assert "ALL 8 CHECKS PASSED" in out and f"{base}/runs/{RUN_ID}" in out
     posts = [(p, b) for m, p, b in state["requests"] if m == "POST"]
     assert posts == [
         ("/api/runs", {"test_case_name": "injected-stale-retrieval-1"}),
@@ -114,8 +114,12 @@ def test_passes_against_a_healthy_stack(stack, capsys):
         {"replay_batch_id": BATCH_ID, "verdict": "unattributed", "primary_root_cause": None,
          "failure_type": None}))}, "expected root_cause / retriever"),
     ({"index": (200, "text/html", "<html>nginx default page</html>")}, "index.html"),
+    # CT-4.5.3: a key compiled into the bundle (here: into index.html)
+    ({"index": (200, "text/html", INDEX.replace("</body>", "<script>k='dev-secret-change-me'</script></body>"))},
+     "API key is in what the browser downloads"),
 ])
-def test_fails_with_a_useful_message(stack, capsys, override, message):
+def test_fails_with_a_useful_message(stack, capsys, monkeypatch, override, message):
+    monkeypatch.delenv("DASHBOARD_API_KEY", raising=False)
     base, _ = stack(**override)
     assert smoke_stack.main(["--dashboard-url", base, "--api-url", f"{base}/direct", "--wait", "5"]) == 1
     assert message in capsys.readouterr().err

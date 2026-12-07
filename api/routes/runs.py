@@ -33,11 +33,20 @@ from api.schemas import (
     SortOrder,
 )
 from api.services import LLMUnavailableError, execute_run
+from causal_engine.llm_resilience import DeadlineExceeded, StopRun
 from causal_engine.correctness import check_correctness
 from drilldown import build_drilldown
 from drilldown.view import AgentNotInRunError
 
 router = APIRouter(prefix="/runs", tags=["runs"], dependencies=[Depends(require_api_key)])
+
+
+def _stopped(exc: StopRun) -> HTTPException:
+    """CT-4.5.4: an LLM request stopped before it could finish correctly
+    (daily quota used up, key rejected, time budget spent). Nothing was saved."""
+    if isinstance(exc, DeadlineExceeded):
+        return HTTPException(504, f"LLM request took too long: {exc}")
+    return HTTPException(503, f"LLM unavailable: {exc}")
 
 
 def _summary(run: Run, test_case_name: Optional[str]) -> RunSummary:
@@ -96,6 +105,8 @@ def create_run(
         trace, run, error = execute_run(query, failure_type, body.use_llm, pipeline_kwargs)
     except LLMUnavailableError as exc:
         raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+    except StopRun as exc:
+        raise _stopped(exc) from exc
 
     test_case_id = case.test_case_id if case is not None else None
 
@@ -209,6 +220,9 @@ def replay(
         raise HTTPException(422, str(exc)) from exc
     except LLMUnavailableError as exc:
         raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+    except StopRun as exc:
+        session.rollback()
+        raise _stopped(exc) from exc
     session.commit()
     return load_replay_batch(session, str(run_id), outcome.replay_batch_id)
 
@@ -266,6 +280,9 @@ def explain(
         raise HTTPException(422, str(exc)) from exc
     except LLMUnavailableError as exc:
         raise HTTPException(503, f"LLM unavailable: {exc}") from exc
+    except StopRun as exc:
+        session.rollback()
+        raise _stopped(exc) from exc
     session.commit()
     return load_explanation(session, str(run_id), outcome.explanation_id)
 

@@ -51,6 +51,12 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # apply the schema + seed the test cases on startup (CT-1.7.4)
       AUTO_INIT_SCHEMA: ${AUTO_INIT_SCHEMA:-1}
+      # LLM requests (CT-4.5.4): calls per minute (0 = no pacing) and time
+      # budgets in seconds; past a budget the request stops with 504, nothing saved
+      LLM_RPM: ${LLM_RPM:-0}
+      RUN_DEADLINE_S: ${RUN_DEADLINE_S:-180}
+      REPLAY_DEADLINE_S: ${REPLAY_DEADLINE_S:-540}
+      EXPLAIN_DEADLINE_S: ${EXPLAIN_DEADLINE_S:-180}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:

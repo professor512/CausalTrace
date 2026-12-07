@@ -10,7 +10,9 @@ stack only from the outside, the way a browser does, and checks that:
      created from a seed case);
   5. the causal engine works in the container: a reference replay blames the
      retriever for the stale-retrieval case, and the classifier tags it;
-  6. a template explanation can be generated for that replay.
+  6. a template explanation can be generated for that replay;
+  7. (CT-4.5.3) the dashboard's key never reaches the browser: it is not in
+     index.html or any built asset (nginx adds it server-side).
 
 Needs no API key, no Gemini key and no Python packages (stdlib only), so it
 runs the same on Windows, macOS, Linux and in CI. It creates one run (with
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -83,7 +86,7 @@ def wait_for(url: str, timeout_s: float) -> None:
                        "Check `docker compose ps` and `docker compose logs api dashboard`.")
 
 
-def run(dashboard: str, api: Optional[str], wait_s: float) -> str:
+def run(dashboard: str, api: Optional[str], wait_s: float, secret: str = "") -> str:
     checks: list[str] = []
 
     def ok(message: str) -> None:
@@ -99,10 +102,16 @@ def run(dashboard: str, api: Optional[str], wait_s: float) -> str:
            f"GET / should serve the dashboard's index.html (got {status} {ctype})")
     assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
     expect(any(a.endswith(".js") for a in assets), "index.html references no /assets/*.js bundle")
+    served = [html]
     for asset in assets:
-        status, ctype, _ = request("GET", f"{dashboard}{asset}")
+        status, ctype, body = request("GET", f"{dashboard}{asset}")
         expect(status == 200, f"GET {asset} -> {status}")
+        served.append(body)
     ok(f"dashboard serves index.html and its {len(assets)} built assets")
+    if secret:  # 7. CT-4.5.3: the key stays on the server
+        leaks = [name for name, body in zip(["index.html", *assets], served) if secret in body]
+        expect(not leaks, f"the dashboard API key is in what the browser downloads: {leaks}")
+        ok("the dashboard's API key is in none of the files the browser downloads")
 
     status, ctype, text = request("GET", f"{dashboard}/runs/00000000-0000-0000-0000-000000000000/agents/planner")
     expect(status == 200 and 'id="root"' in text,
@@ -166,9 +175,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="the API's published port, to check it still requires a key")
     parser.add_argument("--no-direct-api", action="store_true", help="skip the direct-API 401 check")
     parser.add_argument("--wait", type=float, default=240, help="seconds to wait for the stack to come up")
+    parser.add_argument("--secret", default=os.environ.get("DASHBOARD_API_KEY", "dev-secret-change-me"),
+                        help="the dashboard's API key, checked to be absent from the served files "
+                             "(default: $DASHBOARD_API_KEY, else the compose default)")
     args = parser.parse_args(argv)
     try:
-        run(args.dashboard_url.rstrip("/"), None if args.no_direct_api else args.api_url.rstrip("/"), args.wait)
+        run(args.dashboard_url.rstrip("/"), None if args.no_direct_api else args.api_url.rstrip("/"), args.wait,
+            secret=args.secret)
     except SmokeFailure as exc:
         print(f"\nFAIL  {exc}", file=sys.stderr)
         return 1

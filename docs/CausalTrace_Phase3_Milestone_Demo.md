@@ -24,7 +24,7 @@ type, no venv, no LLM key.
 
 ```powershell
 docker compose up -d --build --wait        # postgres, api, dashboard all healthy
-python scripts\smoke_stack.py              # ALL 7 CHECKS PASSED
+python scripts\smoke_stack.py              # ALL 8 CHECKS PASSED
 python scripts\phase3_demo.py --rehearse   # prepares the runs, rehearses the live step once
 ```
 
