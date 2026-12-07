@@ -139,6 +139,11 @@ export function createApiClient({ baseURL = '/api', apiKey = '', timeoutMs = DEF
     listRuns: (params = {}, opts) => get('/runs', params, opts), // status, injected_failure_type, limit, offset
     getRun: (runId, opts) => get(`/runs/${id(runId, 'runId')}`, undefined, opts),
     createRun: (body, opts) => post('/runs', body, opts, long),
+    // user feedback on an ad-hoc run (CT-5.6.1): { verdict, expected_answer?, match? }
+    giveFeedback: (runId, body, opts) => post(`/runs/${id(runId, 'runId')}/feedback`, body, opts),
+
+    // stored scenarios for the chat page's suggestion chips (CT-5.6.2)
+    listTestCases: (params = {}, opts) => get('/test-cases', params, opts),
 
     // replay + blame (CT-2.4) and failure types (CT-3.1)
     replayRun: (runId, body = {}, opts) => post(`/runs/${id(runId, 'runId')}/replay`, body, opts, long),

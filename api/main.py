@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from api.db.init_db import init_db
 from api.routes.runs import router as runs_router
+from api.routes.test_cases import router as test_cases_router
 
 log = logging.getLogger("causaltrace.api")
 
@@ -30,3 +31,4 @@ def health():
 
 
 app.include_router(runs_router)
+app.include_router(test_cases_router)

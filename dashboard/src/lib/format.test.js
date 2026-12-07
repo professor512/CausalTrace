@@ -55,3 +55,10 @@ test('failure labels and range labels', () => {
   assert.equal(rangeLabel(25, 4, 29), '26–29 of 29')
   assert.equal(rangeLabel(0, 0, 0), '0 of 0')
 })
+
+test('test case labels', async () => {
+  const { testCaseLabel } = await import('./format.js')
+  assert.equal(testCaseLabel(null), 'ad hoc')
+  assert.equal(testCaseLabel('golden-2'), 'golden-2')
+  assert.equal(testCaseLabel('user-feedback-1234'), 'chat feedback')
+})

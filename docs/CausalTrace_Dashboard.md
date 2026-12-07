@@ -26,6 +26,7 @@ Screen 3 agent drill-down (`CT-4.1`, §6).
   | `/` | Screen 1, trace list | the full trace list (§4) |
   | `/runs/:runId` | Screen 2, trace detail | flow bar, root-cause card, replay (§5) |
   | `/runs/:runId/agents/:role` | Screen 3, agent drill-down | why it failed, actual vs corrected, downstream effect, suggested fix (§6) |
+  | `/chat` | Chat playground ("Try it") | ask a question, judge the answer, find the root cause (§6a) |
   | anything else | not found | link back |
 
 - **Router:** `src/router/`, about 100 lines with no dependency.
@@ -448,6 +449,61 @@ there is no LLM.
   stays selected.
 - **Errors:** an agent that didn't run in this trace gives "No *agent* in
   this run" (404).
+
+---
+
+## 6a. Chat playground (CT-5.6)
+
+| Answer, before feedback | After "Find root cause" |
+|---|---|
+| ![chat answer](images/dashboard/chat-answer.png) | ![chat root cause](images/dashboard/chat-root-cause.png) |
+
+The live-demo entry point: "Try it" in the header, `/chat`. The user talks
+to the pipeline like a chatbot, and every message is a real run (`POST /runs`)
+that also shows up on the trace list.
+
+1. **Ask.** Type a question (Enter sends, Shift+Enter is a new line), or
+   click a stored scenario (`GET /test-cases`; golden first, then the
+   injected ones). Optional: **Inject a failure** (one of the four injectable
+   types; a hint says which kind of question it affects) and **Use LLM
+   agents**.
+2. **Running.** The agent stages light up in pipeline order while the call
+   is in flight. `POST /runs` is synchronous, so this is pacing, not live
+   progress. The real recorded flow bar replaces it when the run returns.
+3. **Judge.** Stored scenarios already know if the answer is correct. A
+   typed question shows "Was this answer right? 👍 / 👎". 👎 asks what the
+   answer should have been, as the **exact answer** or **answer contains
+   this**. Both call `POST /runs/{id}/feedback`, which creates the run's own
+   test case `user-feedback-<run_id>` and sets `is_correct`. "Actually, it's
+   wrong" lets the user change earlier feedback.
+4. **Find root cause.** On a wrong answer: choose the corrector (reference,
+   instant; or LLM, minutes) and replay (`POST /runs/{id}/replay`). Then a
+   template explanation is generated (`POST /runs/{id}/explain`,
+   `generator: template`, offline; best effort). The bubble shows the flow bar
+   coloured by blame, the verdict, the top blamed agents with failure types,
+   the explanation, and links to **Full analysis** (Screen 2) and **Inspect
+   the *root cause*** (Screen 3). Clicking a flow-bar node opens that agent.
+
+**Kept across navigation.** The conversation is stored in `sessionStorage`
+(30 turns at most), so going to Screen 2 or 3 and back keeps it. A turn that
+was still running when the page reloaded comes back as "Interrupted".
+Storage that is missing or throws just means the chat isn't kept.
+
+**What the demo can show honestly.**
+- Typed question + injected failure on a matching question → the injected
+  agent is blamed. The reference corrector re-runs each agent on its recorded
+  input with the injection hooks removed, so it works for any query, not only
+  seeded ones.
+- Typed question with no injection, marked wrong → usually **No root cause
+  found** (unattributed). The reference corrector has nothing to strip; the
+  LLM corrector is the method for real, un-injected failures.
+- The toy pipeline only knows its support domain (orders #1042 / #1055,
+  returns, refunds, gift cards). Other questions get the fallback answer.
+
+**Code:** `src/pages/ChatPage.jsx`; view model `src/lib/chat.js` (pure,
+`chat.test.js`): chips, request bodies, feedback validation, turn phases,
+top blame, storage restore. Backend: `api/feedback.py` (pure, `tests/test_feedback.py`),
+`api/feedback_service.py`, `api/routes/test_cases.py` (`tests/test_feedback_api.py`).
 
 ---
 

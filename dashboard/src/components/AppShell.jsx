@@ -26,6 +26,9 @@ export default function AppShell({ section, children }) {
             <Link to={paths.runs()} aria-current={section === 'runs' ? 'page' : undefined}>
               Runs
             </Link>
+            <Link to={paths.chat()} aria-current={section === 'chat' ? 'page' : undefined}>
+              Try it
+            </Link>
           </nav>
           <div className="ct-header__end">
             <ApiStatus />

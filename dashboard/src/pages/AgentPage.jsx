@@ -9,7 +9,7 @@ import Pill from '../components/Pill.jsx'
 import { ErrorState, Loading } from '../components/States.jsx'
 import { blameText, parseAgentSearch, statusInfo } from '../lib/drilldown.js'
 import { roleLabel } from '../lib/flow.js'
-import { correctness, formatTimestamp, shortId } from '../lib/format.js'
+import { correctness, formatTimestamp, shortId, testCaseLabel } from '../lib/format.js'
 import { useLocation } from '../router/history.js'
 import Link from '../router/Link.jsx'
 import { paths } from '../routes.js'
@@ -121,7 +121,7 @@ function Summary({ data, back }) {
       <dl className="ct-kv">
         <dt>Run</dt>
         <dd>
-          <Pill tone={c.tone} icon={c.icon}>{c.label}</Pill> {data.run.test_case_name ?? 'ad hoc'}
+          <Pill tone={c.tone} icon={c.icon}>{c.label}</Pill> {testCaseLabel(data.run.test_case_name)}
           {data.run.final_answer && <span className="ct-muted"> · “{data.run.final_answer}”</span>}
         </dd>
         <dt>Replay</dt>

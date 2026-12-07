@@ -10,7 +10,7 @@ import RootCauseCard from '../components/RootCauseCard.jsx'
 import { ErrorState, Loading } from '../components/States.jsx'
 import { describeNode, explanationFor, flowEdges, flowNodes, roleLabel, verdictSummary } from '../lib/flow.js'
 import { parseRunSearch } from '../lib/drilldown.js'
-import { correctness, failureLabel, formatDuration, formatTimestamp, runStatus } from '../lib/format.js'
+import { correctness, failureLabel, formatDuration, formatTimestamp, runStatus, testCaseLabel } from '../lib/format.js'
 import { useLocation } from '../router/history.js'
 import Link from '../router/Link.jsx'
 import { paths } from '../routes.js'
@@ -205,7 +205,7 @@ function RunHeader({ run }) {
       </div>
       <dl className="ct-kv">
         <dt>Test case</dt>
-        <dd>{run.test_case_name ?? 'ad hoc'}</dd>
+        <dd>{testCaseLabel(run.test_case_name)}</dd>
         <dt>Started</dt>
         <dd>{formatTimestamp(run.started_at)}</dd>
         <dt>Duration</dt>

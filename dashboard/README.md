@@ -58,10 +58,11 @@ src/
                       FlowBar, BlameTable, RootCauseCard (Screen 2),
                       AgentDrilldown (Screen 3 sections), JsonView (JSON with highlighted paths)
   pages/              RunListPage (/), RunDetailPage (/runs/:runId), AgentPage (/runs/:runId/agents/:role),
-                      NotFoundPage
+                      ChatPage (/chat, "Try it"), NotFoundPage
   lib/format.js       durations, timestamps, ids, status and failure-type labels
   lib/runQuery.js     trace-list filters/sort/page: URL <-> state <-> GET /runs params
   lib/dagLayout.js    left-to-right DAG layout for the flow bar
   lib/flow.js         Screen 2 view model: trace nodes + replay batch -> colours, labels, verdict
   lib/drilldown.js    Screen 3 helpers: JSON lines with highlights, ?batch= / ?agent= URL state, labels
+  lib/chat.js         chat page view model: chips, request bodies, feedback, turn phases, sessionStorage
 ```

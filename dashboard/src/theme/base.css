@@ -386,3 +386,34 @@ a.ct-button:hover { text-decoration: none; color: var(--ct-ink); }
 .ct-cell--after code { color: var(--ct-success); }
 .ct-row--current td { background: var(--ct-info-bg); }
 .ct-kv__row { display: contents; }
+
+/* Chat playground (CT-5.6.3) */
+.ct-chat { display: flex; flex-direction: column; gap: var(--ct-space-5); }
+.ct-msg { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); min-width: 0; }
+.ct-msg--user { align-items: flex-end; }
+.ct-bubble {
+  max-width: min(100%, 860px); padding: var(--ct-space-2) var(--ct-space-3);
+  border-radius: var(--ct-radius-lg); overflow-wrap: anywhere;
+}
+.ct-bubble--user { background: var(--ct-accent); color: #ffffff; white-space: pre-wrap; max-width: min(90%, 640px); }
+.ct-bubble--bot { background: var(--ct-page); border: 1px solid var(--ct-border); width: 100%; }
+.ct-chat__answer { margin: 0; font-size: var(--ct-text-md); }
+.ct-composer { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-top: var(--ct-space-3); }
+.ct-textarea {
+  font: inherit; min-height: 56px; resize: vertical; padding: var(--ct-space-2);
+  border: 1px solid var(--ct-border); border-radius: var(--ct-radius-md); background: var(--ct-surface); color: var(--ct-ink);
+}
+.ct-textarea:focus-visible { outline: 2px solid var(--ct-accent); outline-offset: 1px; }
+button.ct-chip--button { font: inherit; font-size: var(--ct-text-xs); color: var(--ct-ink); cursor: pointer; text-align: left; }
+button.ct-chip--button:hover { background: var(--ct-surface); border-color: var(--ct-accent); }
+button.ct-chip--button:disabled { opacity: 0.5; cursor: default; }
+button.ct-chip--button:focus-visible { outline: 2px solid var(--ct-accent); outline-offset: 1px; }
+.ct-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.ct-stage {
+  padding: 2px var(--ct-space-3); border-radius: var(--ct-radius-pill); font-size: var(--ct-text-sm);
+  background: var(--ct-neutral-bg); color: var(--ct-ink-secondary);
+}
+.ct-stage--done { background: var(--ct-success-bg); color: var(--ct-success); }
+.ct-stage--active { background: var(--ct-info-bg); color: var(--ct-info); animation: ct-pulse 1s ease-in-out infinite; }
+@keyframes ct-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .ct-stage--active { animation: none; } }
