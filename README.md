@@ -123,7 +123,7 @@ causal_engine/      # Counterfactual replay + blame scoring
 classifier/          # Failure-type classifier
 explain/            # Explanation generator
 drilldown/          # Agent drill-down: why an agent failed, downstream effect, suggested fix (Screen 3)
-evaluation/         # Phase 4 evaluation: held-out dataset (metrics next)
+evaluation/         # Phase 4 evaluation: held-out dataset, metrics, baselines, human-eval kit
 api/                # FastAPI application
 dashboard/          # React frontend
 tests/
@@ -221,6 +221,7 @@ to `langchain==0.3.30` instead — just log that decision too.
 - [Dashboard](./docs/CausalTrace_Dashboard.md) — the three screens and how they're built
 - [Phase 3 milestone demo](./docs/CausalTrace_Phase3_Milestone_Demo.md) — the full flow in the dashboard, with a 5-minute script
 - [Evaluation dataset](./docs/CausalTrace_Evaluation_Dataset.md) — the held-out Phase 4 evaluation set and how it is labelled
+- [Evaluation results](./docs/CausalTrace_Evaluation_Results.md) — attribution, classifier, baselines, cost, explanation review (numbers: `docs/results/eval_v1_metrics.md`)
 - Architecture doc — coming in `CT-0.4.2` (`docs/architecture.md`)
 - Literature review & differentiation table — coming in `CT-0.3.9` (`docs/literature-review.md`)
 
