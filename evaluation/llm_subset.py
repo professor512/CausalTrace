@@ -79,7 +79,7 @@ class KeyRejected(StopRun):
 
 
 _KEY_REJECTED = ("API_KEY_INVALID", "API key not valid", "PERMISSION_DENIED", "UNAUTHENTICATED",
-                 "SERVICE_DISABLED", "has not been used in project", "401", "403")
+                 "SERVICE_DISABLED", "has not been used in project")
 
 
 def _retry_delay(exc: BaseException, waits: int) -> Optional[float]:
