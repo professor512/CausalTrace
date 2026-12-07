@@ -334,7 +334,16 @@ def cost_metrics(results: list[ItemResult]) -> dict:
     }
 
 
-def summarize(results: list[ItemResult], *, split: str = "test") -> dict:
+def _without_timings(cost: dict) -> dict:
+    cost = {k: v for k, v in cost.items() if not k.startswith("seconds")}
+    cost["by_trace_length"] = {k: {kk: vv for kk, vv in v.items() if not kk.startswith("seconds")}
+                               for k, v in cost.get("by_trace_length", {}).items()}
+    return cost
+
+
+def summarize(results: list[ItemResult], *, split: str = "test", timings: bool = True) -> dict:
+    """`timings=False` drops wall-clock fields from the offline cost section,
+    so committed outputs change only when results change."""
     main = [r for r in results if r.split == split and r.kind != "organic" and r.source == "deterministic"]
     return {
         "split": split,
@@ -347,7 +356,7 @@ def summarize(results: list[ItemResult], *, split: str = "test") -> dict:
                                    lambda r: "seen" if r.seen_value else "unseen"),
         "classifier": classifier_metrics([r for r in main if r.expected_verdict in FAILED]),
         "baselines": baseline_metrics(main, majority_role(results)),
-        "cost": cost_metrics(main),
+        "cost": _without_timings(cost_metrics(main)) if not timings else cost_metrics(main),
         "dev": attribution([r for r in results if r.split == "dev" and r.kind != "organic"
                             and r.source == "deterministic"]),
         "organic": [{"name": r.name, "verdict": r.verdict, "root_causes": r.root_causes} for r in results
