@@ -5,7 +5,6 @@ dependency fails this test. Runs in CI (needs FastAPI, not Postgres)."""
 import re
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from api.deps import get_session
@@ -17,11 +16,15 @@ DUMMY = {"run_id": "11111111-2222-3333-4444-555555555555", "replay_batch_id": "b
 
 
 def _routes():
+    """Every documented operation, from the app's own OpenAPI schema (the
+    route classes differ across FastAPI versions; the schema doesn't)."""
     out = []
-    for route in app.routes:
-        if isinstance(route, APIRoute) and route.path not in PUBLIC and route.include_in_schema:
-            path = re.sub(r"{(\w+)}", lambda m: DUMMY.get(m.group(1), "x"), route.path)
-            out += [(method, path) for method in sorted(route.methods)]
+    for path, ops in app.openapi()["paths"].items():
+        if path in PUBLIC:
+            continue
+        concrete = re.sub(r"{(\w+)}", lambda m: DUMMY.get(m.group(1), "x"), path)
+        out += [(method.upper(), concrete) for method in sorted(ops)
+                if method in ("get", "post", "put", "patch", "delete")]
     return out
 
 

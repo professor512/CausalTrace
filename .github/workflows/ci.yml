@@ -184,15 +184,18 @@ jobs:
           pip-audit --requirement requirements.txt --strict --progress-spinner off
 
       - name: Set up Node
+        if: ${{ !cancelled() }}
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Dashboard dependencies (npm audit, shipped packages, high and above)
+        if: ${{ !cancelled() }}  # run every check, even after one fails
         working-directory: dashboard
         run: npm audit --omit=dev --audit-level=high
 
       - name: Secret scan (gitleaks, whole git history)
+        if: ${{ !cancelled() }}  # run every check, even after one fails
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.21.2 \
             git /repo --config /repo/.gitleaks.toml --redact --verbose --no-banner
