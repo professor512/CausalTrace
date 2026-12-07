@@ -541,22 +541,22 @@
    "4": {
     "corrections_mean": 4.659025787965616,
     "runs": 349,
-    "seconds_mean": 0.021756875744982182
+    "seconds_mean": 0.02477744462177656
    },
    "5": {
     "corrections_mean": 5.161993769470405,
     "runs": 321,
-    "seconds_mean": 0.01743536618068721
+    "seconds_mean": 0.016002909601246555
    }
   },
   "corrections_max": 18,
   "corrections_mean": 4.9,
   "replays_mean": 1.016417910447761,
   "runs": 670,
-  "seconds_max": 1.4380822520000152,
-  "seconds_mean": 0.019686421162685635,
-  "seconds_median": 0.015728050000006988,
-  "seconds_p95": 0.02822248600000421,
+  "seconds_max": 1.7529464630000007,
+  "seconds_mean": 0.020573525604477855,
+  "seconds_median": 0.016126721000006228,
+  "seconds_p95": 0.028050958000001458,
   "tokens_mean": 0.0,
   "tokens_total": 0
  },
