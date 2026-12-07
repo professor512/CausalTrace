@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 81% (3.1, 3.3, 3.4, 3.5 done; 3.2: 4/5 + 3.2.4 in progress: 22/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 93% (3.1, 3.3–3.6 done; 3.2: 4/5 + 3.2.4 in progress: 25/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -341,12 +341,12 @@ section's.
   Status: Done | Owner: | Notes: corrector choice (reference / LLM) → POST /runs/{id}/replay; busy state; on completion the new batch loads and the bar/card update in place; api/useAction.js
 
 ### 3.6 Full-Stack Packaging
-- [ ] `CT-3.6.1` docker-compose covering postgres + api + frontend, single `docker-compose up` bring-up
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.6.2` 🧪 Fresh-machine test: clone repo, `docker-compose up`, confirm the whole stack works with zero manual steps
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-3.6.3` 📄 Update README with setup instructions matching the fresh-machine test
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.6.1` docker-compose covering postgres + api + frontend, single `docker-compose up` bring-up
+  Status: Done | Owner: | Notes: dashboard service (dashboard/Dockerfile: Node build → nginx) proxying /api/* to the api and adding the key (none in the bundle); healthchecks so services start in order; ports on 127.0.0.1; works with no .env; docs/DOCKER_GUIDE.md §3
+- [x] `CT-3.6.2` 🧪 Fresh-machine test: clone repo, `docker-compose up`, confirm the whole stack works with zero manual steps
+  Status: Done | Owner: | Notes: scripts/smoke_stack.py (app, deep links, proxy + key, 401 direct, seeded case → replay blames retriever + classifier tag → template explanation); CI job "Stack — docker compose smoke test" does clean checkout + no .env + compose up + smoke + restart on every PR
+- [x] `CT-3.6.3` 📄 Update README with setup instructions matching the fresh-machine test
+  Status: Done | Owner: | Notes: README "Getting Started" = the CI steps (clone, docker compose up, smoke test, open :8080), plus optional .env settings and the dev workflow
 
 ### 3.7 Phase 3 Wrap-up
 - [ ] `CT-3.7.1` Milestone demo: full flow from run list → trace detail → colored DAG → root-cause explanation → replay-with-fix
@@ -532,7 +532,7 @@ Quick cross-reference so you can sanity-check nothing from the original architec
 - [ ] Dashboard Screen 1 — Trace list → `CT-3.4.*`
 - [ ] Dashboard Screen 2 — Flow bar / DAG + root cause card → `CT-3.5.*`
 - [ ] Dashboard Screen 3 — Agent drill-down → `CT-4.1.*`
-- [ ] Docker packaging / deployment → `CT-3.6.*`, `CT-5.2.1`
+- [ ] Docker packaging / deployment → `CT-3.6.*` (done), `CT-5.2.1`
 - [ ] Evaluation against benchmark/self-built dataset → `CT-4.2.*`, `CT-4.3.*`
 - [ ] Paper → `CT-5.1.*`
 - [ ] Startup pitch materials (optional track) → `CT-5.3.*`

@@ -4,9 +4,17 @@ React 19 + Vite front end for CausalTrace. Design notes: [`docs/CausalTrace_Dash
 
 ## Run it
 
+**Just using it:** `docker compose up -d --build --wait` from the repo root
+serves a production build at http://localhost:8080. There nginx proxies
+`/api/*` and adds the key itself (`DASHBOARD_API_KEY`), so no `.env.local`
+is needed ([`Dockerfile`](./Dockerfile), [`nginx/default.conf.template`](./nginx/default.conf.template),
+`docs/DOCKER_GUIDE.md` §3).
+
+**Working on it** (hot reload):
+
 ```bash
 # 1. the API on http://localhost:8000 (repo root), either
-docker compose up -d                     # postgres + api
+docker compose up -d                     # the whole stack (the dashboard container at :8080 can stay up)
 # or, with your venv: docker compose up -d postgres && uvicorn api.main:app --reload
 
 # 2. the dashboard
@@ -22,7 +30,8 @@ the browser talks to one origin and the API needs no CORS setup. To point the
 proxy elsewhere, set `VITE_API_PROXY_TARGET` in `.env.local`.
 
 `VITE_*` values are compiled into the browser bundle: fine for this local
-tool, but don't deploy a build that contains a real key.
+tool, but don't deploy a build that contains a real key. The Docker image is
+built without one (`.dockerignore` keeps `.env.local` out of the build).
 
 ## Scripts
 

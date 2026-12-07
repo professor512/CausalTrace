@@ -2,7 +2,7 @@
 
 How Docker is used in this project: what each piece is, how the pieces connect, the commands you'll use day to day, and the problems we've already hit (so you don't hit them again).
 
-**Related tasks:** `CT-0.2.6` (Docker skeleton, done) · `CT-1.3.1` (schema, done) · `CT-1.3.6` (persistence check, done) · `CT-1.4.*` (real API in the container, done) · `CT-3.6.1` / `CT-3.6.2` (full-stack packaging, Phase 3)
+**Related tasks:** `CT-0.2.6` (Docker skeleton, done) · `CT-1.3.1` (schema, done) · `CT-1.3.6` (persistence check, done) · `CT-1.4.*` (real API in the container, done) · `CT-1.7.4` (schema auto-init, done) · `CT-3.6.1`–`CT-3.6.3` (full stack: postgres + api + dashboard in one `docker compose up`, done)
 
 ---
 
@@ -23,12 +23,17 @@ We use Docker so that every teammate gets the *same* Postgres version and the sa
 
 ```
 CausalTrace/
-├── docker-compose.yml          # defines the stack (postgres + api)
+├── docker-compose.yml          # defines the stack (postgres + api + dashboard)
 ├── docker-compose.override.yml # LOCAL ONLY, gitignored (see §7)
 ├── .env                        # LOCAL ONLY, gitignored — real values
 ├── .env.example                # committed template for .env
 ├── .dockerignore               # files NOT sent to the api image build (repo root)
 ├── requirements.txt            # the ONE runtime dependency list (used by the api image too)
+├── scripts/smoke_stack.py      # end-to-end check of the running stack (CT-3.6.2)
+├── dashboard/
+│   ├── Dockerfile              # Node builds the app, nginx serves it (build context = dashboard/)
+│   ├── .dockerignore           # keeps node_modules/ and .env.local out of the build
+│   └── nginx/default.conf.template  # serves the app, proxies /api/* to the api, adds the key
 ├── agents/                     # toy pipeline (imported by the API)
 ├── instrumentation/            # Trace / DAG code (imported by the API)
 └── api/
@@ -46,12 +51,13 @@ CausalTrace/
         ├── models.py, persistence.py, session.py
 ```
 
-Two services are defined. The **dashboard (frontend) is not containerised yet** — that arrives with `CT-3.6.1`.
+Three services are defined. `docker compose up -d --build` starts all of them, in order (postgres healthy → api healthy → dashboard), with no `.env` needed.
 
-| Service | Image / build | Container name | Host port | Purpose today |
+| Service | Image / build | Container name | Host port | Purpose |
 |---|---|---|---|---|
-| `postgres` | `postgres:16-alpine` (pulled from Docker Hub) | `causaltrace-postgres` | `5432` (we use `5433` locally, see §7) | Trace storage |
-| `api` | built from `api/Dockerfile`, context = repo root | `causaltrace-api` | `8000` | FastAPI: `/health` (open), `/runs*` (API key required) |
+| `postgres` | `postgres:16-alpine` (pulled from Docker Hub) | `causaltrace-postgres` | `127.0.0.1:5432` (`POSTGRES_PORT`; we use `5433` locally, see §7) | Trace storage |
+| `api` | built from `api/Dockerfile`, context = repo root | `causaltrace-api` | `127.0.0.1:8000` (`API_PORT`) | FastAPI: `/health` (open), `/runs*` (API key required). Applies the schema and seeds the test cases on startup |
+| `dashboard` | built from `dashboard/Dockerfile`, context = `dashboard/` | `causaltrace-dashboard` | `127.0.0.1:8080` (`DASHBOARD_PORT`) | The React dashboard, served by nginx, which also proxies `/api/*` to the api |
 
 ---
 
@@ -65,7 +71,7 @@ Two services are defined. The **dashboard (frontend) is not containerised yet** 
 | `container_name` | Fixed name so commands like `docker exec causaltrace-postgres ...` are predictable. **Side effect:** two containers can't share the name (see §10, "name already in use"). |
 | `restart: unless-stopped` | Container restarts after a crash or a reboot, unless you stopped it yourself. |
 | `environment: POSTGRES_USER / PASSWORD / DB` | On the *first* start with an empty data directory, Postgres creates this user, password, and database. Values come from `.env` if set, otherwise the defaults after `:-` (all `causaltrace`). |
-| `ports: "5432:5432"` | `host_port:container_port`. Makes the container's Postgres reachable from Windows at `localhost:<host_port>`. |
+| `ports: "127.0.0.1:${POSTGRES_PORT:-5432}:5432"` | `host_ip:host_port:container_port`. Makes the container's Postgres reachable from your machine at `localhost:<host_port>`, and *only* from your machine (not the LAN). Set `POSTGRES_PORT` in `.env` to move it. |
 | `volumes: postgres_data:/var/lib/postgresql/data` | Stores the database files in a named volume so data survives container deletion. |
 | `healthcheck` | Runs `pg_isready` every 5 s. Status becomes `healthy` once Postgres accepts connections (up to 5 failed retries allowed). |
 
@@ -75,19 +81,44 @@ Two services are defined. The **dashboard (frontend) is not containerised yet** 
 |---|---|
 | `build: context: ., dockerfile: api/Dockerfile` | Build the image from `api/Dockerfile`. **The build context is the repo root**, so the build can see `agents/`, `instrumentation/`, `api/` and the root `requirements.txt`. (Before CT-1.4 the context was `./api`, which hid everything outside `api/`.) |
 | `environment: DATABASE_URL` | Connection string the app uses: `postgresql+psycopg2://USER:PASSWORD@postgres:5432/DB`. The host is **`postgres`** (the service name), not `localhost`. The `+psycopg2` driver suffix is what SQLAlchemy expects. |
-| `environment: API_KEYS` | Passed from your `.env`. Format `name:key,name2:key2`. If empty/unset, protected endpoints return **503** (fail-closed). See §6. |
+| `environment: API_KEYS` | From your `.env`, default `dev:dev-secret-change-me` (the same as `.env.example`). Format `name:key,name2:key2`. If set to empty, protected endpoints return **503** (fail-closed). See §6. |
 | `environment: GEMINI_API_KEY` | Passed from your `.env`. Only needed for `"use_llm": true` requests. Empty is fine otherwise. |
-| `ports: "8000:8000"` | API reachable at `http://localhost:8000`. |
-| `volumes: ./api:/app/api`, `./agents:/app/agents`, `./instrumentation:/app/instrumentation` | **Bind mounts**: your local folders appear live inside the container. Edit code on Windows, uvicorn's `--reload` restarts the API. Only these three folders are mounted — see the "when to rebuild" table in §4. |
+| `environment: AUTO_INIT_SCHEMA` | Default `1`: on startup the API applies `schema.sql`, `schema_phase2.sql`, `schema_phase3.sql` (idempotent) and seeds the 9 test cases (`CT-1.7.4`). |
+| `ports: "127.0.0.1:${API_PORT:-8000}:8000"` | API reachable at `http://localhost:8000` (scripts, `/docs`, `npm run dev`). |
+| `volumes: ./api:/app/api`, `./agents`, `./instrumentation`, `./causal_engine`, `./classifier`, `./explain`, `./data/failure_classifier` | **Bind mounts**: your local folders appear live inside the container. Edit code on Windows, uvicorn's `--reload` restarts the API. See the "when to rebuild" table in §4. |
 | `depends_on: postgres: condition: service_healthy` | Docker won't start `api` until Postgres is `healthy`. Prevents "database not ready" crashes at boot. |
+| `healthcheck` | `healthy` once `/health` answers, i.e. startup (schema + seed) finished. The dashboard waits for this. |
+
+### `dashboard` service (CT-3.6.1)
+
+| Key | What it does |
+|---|---|
+| `build: context: ./dashboard` | Two stages in `dashboard/Dockerfile`: `node:22-alpine` runs `npm ci` + `npm run build`, then `nginx:1.29-alpine` serves the built files. The image contains no Node and no source. |
+| `environment: DASHBOARD_API_KEY` | Default `dev-secret-change-me`. **Must be one of the keys in `API_KEYS`** (the part after `name:`). nginx adds it as `X-API-Key` to every `/api/*` request, so no key is compiled into the JavaScript. |
+| `environment: API_UPSTREAM` | Where nginx sends `/api/*` (`api:8000`, the service name). |
+| `ports: "127.0.0.1:${DASHBOARD_PORT:-8080}:80"` | The dashboard at `http://localhost:8080`. Localhost only *on purpose*: whoever can open the dashboard can use the API through it. |
+| `depends_on: api: condition: service_healthy` | Starts after the API is ready, so the first page load works. |
+
+How nginx handles requests (`dashboard/nginx/default.conf.template`):
+
+- `/api/runs?…` → `http://api:8000/runs?…` (the `/api` prefix is stripped, exactly like the Vite dev proxy), with the key added and a 660 s read timeout (LLM replays take minutes).
+- `/assets/*` → the hashed build files, cached for a year.
+- anything else (`/runs/<id>`, `/runs/<id>/agents/<role>`) → `index.html`, so deep links and browser refresh work; the app's router picks the screen.
+- `/healthz` → `ok` (the container healthcheck).
+
+Two ways to run the dashboard, same app:
+
+| | `docker compose up` | `npm run dev` |
+|---|---|---|
+| URL | http://localhost:8080 | http://localhost:5173 |
+| Served by | nginx, a production build | Vite, with hot reload |
+| `/api` goes to | the `api` container | `localhost:8000` (`VITE_API_PROXY_TARGET`) |
+| API key from | `DASHBOARD_API_KEY` (nginx adds it) | `VITE_API_KEY` in `dashboard/.env.local` |
+| Use it for | running / demoing the stack | working on the dashboard code |
 
 ### Top-level `volumes: postgres_data:`
 
 Declares the named volume. Docker stores it on its own VM disk. It is **not** a folder in the repo.
-
-### Known nit
-
-`version: "3.9"` at the top is obsolete in Compose v2 and prints a warning on every command. It's harmless. Removing the line is a safe cleanup for a separate `chore/` PR.
 
 ---
 
@@ -115,7 +146,8 @@ CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 
 | You changed... | Do this |
 |---|---|
-| Code inside `api/`, `agents/`, `instrumentation/` | Nothing. Bind mount + `--reload` picks it up. |
+| Code inside `api/`, `agents/`, `instrumentation/`, `causal_engine/`, `classifier/`, `explain/` | Nothing. Bind mount + `--reload` picks it up. |
+| Anything in `dashboard/` | `docker compose up -d --build dashboard` (the image holds a build, not the source). For day-to-day dashboard work use `npm run dev` instead. |
 | `requirements.txt` or `api/Dockerfile` | `docker-compose up -d --build api` |
 | Any other root-level file the API imports (new top-level package, etc.) | `docker-compose up -d --build api` (it isn't bind-mounted) |
 | `.env` (e.g. `API_KEYS`) | `docker-compose up -d api` — **not** `restart` (see §6) |
@@ -129,15 +161,17 @@ The root `.dockerignore` keeps `.git`, `venv/`, `.env*` (except `.env.example`),
 
 ```
  Windows host
- ├─ browser / curl ──► localhost:8000 ──────────┐
- ├─ psql / scripts ──► localhost:5433 ─────┐    │
- │                                          │    │
- │  Docker private network (created by compose)  │
- │   ┌───────────────────────────┐   ┌──────────▼────────┐
- │   │ postgres  (port 5432)     │◄──┤ api  (port 8000)  │
- │   │  data → volume            │   │ DATABASE_URL →    │
- │   │        postgres_data      │   │ postgres:5432     │
- │   └───────────────────────────┘   └───────────────────┘
+ ├─ browser ─────────► localhost:8080 ──────────────────────────┐
+ ├─ curl / /docs ────► localhost:8000 ──────────┐               │
+ ├─ psql / scripts ──► localhost:5433 ─────┐    │               │
+ │                                          │    │               │
+ │  Docker private network (created by compose)  │               │
+ │   ┌─────────────────────────┐   ┌────────▼─────────┐   ┌─────▼──────────────┐
+ │   │ postgres  (port 5432)   │◄──┤ api  (port 8000) │◄──┤ dashboard (nginx,  │
+ │   │  data → volume          │   │ DATABASE_URL →   │   │ port 80)           │
+ │   │        postgres_data    │   │ postgres:5432    │   │ /api/* → api:8000  │
+ │   └─────────────────────────┘   └──────────────────┘   │ + X-API-Key        │
+ │                                                        └────────────────────┘
 ```
 
 Key rule: **two different addresses for the same database.**
@@ -157,7 +191,7 @@ Key rule: **two different addresses for the same database.**
 | Variable | Source | Purpose |
 |---|---|---|
 | `DATABASE_URL` | set in `docker-compose.yml` | Where Postgres is (`postgres:5432` on the internal network) |
-| `API_KEYS` | your `.env` | `name:key` pairs, comma-separated. The *name* is stored as `Run.created_by`; clients send the *key* in an `X-API-Key` header |
+| `API_KEYS` | your `.env`, default `dev:dev-secret-change-me` | `name:key` pairs, comma-separated. The *name* is stored as `Run.created_by`; clients send the *key* in an `X-API-Key` header |
 | `GEMINI_API_KEY` | your `.env` | LLM calls (`use_llm: true`). Get it from Google AI Studio. Optional for everything else |
 
 ### How auth behaves
@@ -166,16 +200,17 @@ Key rule: **two different addresses for the same database.**
 - **Fail-closed:** if `API_KEYS` is empty or missing, protected endpoints return **503**, never "open".
 - Wrong or missing key returns **401**.
 - You invent `API_KEYS` yourself (it isn't issued by anyone). Generate a good one with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. The key is the part **after** the colon.
-- `.env.example` holds a placeholder (`dev:dev-secret-change-me`). Never put a real key in any committed file.
+- `.env.example` and the compose defaults use a placeholder (`dev:dev-secret-change-me`). It is public, which is fine only because every port is published on `127.0.0.1`. Never put a real key in any committed file.
+- If you change `API_KEYS`, set `DASHBOARD_API_KEY` to one of its keys too, or the dashboard gets **401**.
 
 ### Gotchas
 
 1. **`docker-compose restart` does NOT re-read `.env`.** Environment variables are fixed when the container is created. After editing `.env`, run `docker-compose up -d api` so it is recreated.
-2. **Two ways to reach the same code.** Bind mounts only cover `api/`, `agents/` and `instrumentation/`. `scripts/`, `tests/` and `docs/` are not inside the container (you run those from your venv).
-3. **The schema is not auto-applied.** Postgres only runs `/docker-entrypoint-initdb.d/*` scripts when the data volume is **empty**, so auto-init would silently do nothing for anyone with an existing volume. For now, apply `api/db/schema.sql` manually (§8; it is idempotent, so re-running is safe). The permanent approach (init script, `SQLAlchemy create_all`, or Alembic) must be decided before `CT-3.6.2` (zero-manual-step fresh-machine test).
+2. **Two ways to reach the same code.** Bind mounts cover the packages the API imports. `scripts/`, `tests/` and `docs/` are not inside the container (you run those from your venv).
+3. **The schema is applied by the API on startup** (`CT-1.7.4`), not by Postgres init scripts (those only run on an empty volume). Every start re-applies the idempotent schema files and seeds missing test cases, so new and existing volumes both end up current. `AUTO_INIT_SCHEMA=0` turns it off.
 4. **Credentials only apply on first init.** Changing `POSTGRES_PASSWORD` in `.env` later does **not** change an existing database. You'd need to wipe the volume (§8) or change it inside Postgres.
 5. **Python version drift:** Docker image is 3.11, CI is 3.11, local venv is 3.12 (`setup_env.sh`). Keep this in mind if something works locally but not in the container.
-6. **CORS is not configured.** The dashboard (Vite on `localhost:5173`) will be blocked by the browser when it calls the API. Add CORS middleware when `CT-3.3.3` starts.
+6. **No CORS needed.** The browser only ever talks to one origin: nginx (`:8080`) or Vite (`:5173`), which forward `/api/*` to the API.
 7. **`POST /runs` is synchronous.** Fine for the toy pipeline; it will block longer with `use_llm`.
 
 > Resolved in CT-1.4: the api container can now see `agents/` and `instrumentation/`; it uses the full root `requirements.txt`; and `GEMINI_API_KEY` is passed through.
@@ -219,7 +254,9 @@ Always make sure **Docker Desktop is running** first (`docker info` should print
 
 ```powershell
 docker-compose up -d postgres        # start only Postgres (enough for DB work and pytest)
-docker-compose up -d                 # start everything (postgres + api)
+docker-compose up -d                 # start everything (postgres + api + dashboard)
+docker-compose up -d --build         # same, rebuilding images first (first run, or after pulling changes)
+docker-compose up -d --build dashboard   # rebuild only the dashboard (after dashboard/ changes)
 docker-compose up -d --build api     # rebuild the api image (after requirements/Dockerfile changes)
 docker-compose up -d api             # recreate api (after editing .env)
 docker-compose stop                  # stop containers, keep them and the data
@@ -236,6 +273,8 @@ docker ps --filter name=causaltrace              # both project containers; look
 docker logs causaltrace-postgres                 # Postgres logs
 docker logs --tail 50 causaltrace-api            # last 50 API log lines (first stop when /health fails)
 docker logs -f causaltrace-api                   # follow API logs live
+docker compose ps                                # all three services and their health
+docker logs --tail 50 causaltrace-dashboard      # nginx access/error log (502 = api unreachable)
 docker exec causaltrace-api python -c "import api.main; print('import ok')"   # does the app import?
 docker volume ls | Select-String causaltrace     # list the project's volumes
 ```
@@ -286,8 +325,7 @@ Easier alternative: open `http://localhost:8000/docs`, click **Authorize**, past
 ```powershell
 docker-compose down -v
 docker-compose up -d postgres
-# wait for (healthy), then re-apply the schema:
-Get-Content api\db\schema.sql | docker exec -i causaltrace-postgres psql -U causaltrace -d causaltrace -v ON_ERROR_STOP=1
+docker-compose up -d                 # the api re-applies the schema and re-seeds on startup
 ```
 
 Wipe tables only, keep the container and volume:
@@ -319,12 +357,37 @@ Invoke-RestMethod "http://localhost:8000/runs/$($run.run_id)" -Headers $h   # st
 
 docker-compose down -v                       # deletes the volume
 docker-compose up -d
-# tables are gone: re-apply the schema (§8), then GET /runs is empty
+# fresh database: the api re-created the schema and seeded the cases; GET /runs is empty
 ```
 
 The CLI route also works: `python scripts\demo_persist.py save|list|load <run_id>`.
 
-### 9.3 The API test suite (CT-1.4.5)
+### 9.3 The whole stack, end to end (CT-3.6.2)
+
+With the stack up, from the repo root (stdlib only, no venv needed):
+
+```powershell
+python scripts\smoke_stack.py
+```
+
+It checks, from the outside like a browser: the dashboard serves the app, its assets and deep links; nginx proxies `/api/*` and adds the key; the API alone still answers **401** without a key; a run can be created from a seeded test case; a reference replay blames the retriever and the classifier tags it; a template explanation is generated. It ends with `ALL 7 CHECKS PASSED` and a link to the new run in the dashboard. It creates one run in your database.
+
+CI runs the same check on every PR (job **Stack — docker compose smoke test**): a clean checkout with no `.env`, `docker compose up -d --build --wait`, the smoke test, then a restart to confirm the data survives.
+
+**Fresh-machine test** (what CI automates; do it by hand once on a new machine):
+
+```powershell
+git clone https://github.com/professor512/CausalTrace.git causaltrace-fresh
+cd causaltrace-fresh
+docker compose up -d --build --wait
+python scripts\smoke_stack.py
+# open the printed link, then clean up:
+docker compose down -v
+```
+
+If you already run the stack from another folder, stop it first (`docker compose down` there): the container names and ports are the same.
+
+### 9.4 The API test suite (CT-1.4.5)
 
 ```powershell
 pytest tests/test_api.py -v -rs
@@ -349,7 +412,11 @@ Auth and validation tests need no database. The DB-backed tests need Postgres up
 | `password authentication failed for user "causaltrace"` from Python, but `docker exec psql` works | A native Windows Postgres owns `localhost:5432` | §7: map the container to `5433` via a local override; connect to `127.0.0.1:5433` |
 | `psql < file.sql` doesn't work in PowerShell | PowerShell has no `<` input redirection | Use `Get-Content file.sql \| docker exec -i ...` |
 | DB-backed tests all show `skipped` | Postgres not reachable from your host | Start Postgres, check `DATABASE_URL` in local `.env` (port 5433 if you use the override), run `pytest -rs` |
-| `the attribute 'version' is obsolete` warning | Compose v2 ignores `version:` | Harmless. Delete the line in a future `chore/` PR |
+| `the attribute 'version' is obsolete` warning | An old `docker-compose.yml` | Fixed in CT-3.6.1 (line removed); pull the latest main |
+| Dashboard shows **401** / "Invalid API key" | `DASHBOARD_API_KEY` is not one of the keys in `API_KEYS` (e.g. you changed `API_KEYS` in `.env`) | Set `DASHBOARD_API_KEY` to the part after the colon, then `docker compose up -d dashboard` |
+| Dashboard shows a network error; `docker logs causaltrace-dashboard` has `502` / `connect() failed` | The api container is down or still starting | `docker compose ps`; `docker logs --tail 50 causaltrace-api` |
+| `Bind for 127.0.0.1:8080 failed: port is already allocated` (or 8000 / 5432) | Something else on your machine uses that port (another checkout's stack, a native Postgres, another web server) | Stop it, or set `DASHBOARD_PORT` / `API_PORT` / `POSTGRES_PORT` in `.env` |
+| Dashboard still shows old UI after pulling | The image holds a build of the old code | `docker compose up -d --build dashboard`, then reload the page |
 | Changed password in `.env` but login still uses the old one | Credentials are only applied when the data dir is first initialised | `docker-compose down -v` (wipes data) and start again |
 | Container shows `starting`, not `healthy` | Postgres still initialising | Wait ~10 s. If it never turns healthy, read `docker logs causaltrace-postgres` |
 
@@ -365,8 +432,10 @@ Auth and validation tests need no database. The DB-backed tests need Postgres up
 | `CT-1.3.6` Persistence survives restart | Done | verified via volume |
 | `CT-1.4.1`–`1.4.6` Real API endpoints, auth, tests | Done | Build context moved to repo root; `API_KEYS` + `GEMINI_API_KEY` passed through |
 | `CT-1.5.*` Phase 1 wrap-up | Next | Onboarding doc, schema review, milestone demo |
-| Schema auto-init | Open | Must be solved before `CT-3.6.2` |
-| `CT-3.6.1` / `CT-3.6.2` Full stack (`postgres` + `api` + `frontend`) in one `docker-compose up` | Phase 3 | Add a `frontend` service; fresh-machine test with zero manual steps; add CORS |
+| `CT-1.7.4` Schema auto-init | Done | The API applies the schema + seeds on startup |
+| `CT-3.6.1` Full stack in one `docker compose up` | Done | `dashboard` service: nginx serving the build, proxying `/api/*` with the key; healthchecks; localhost-only ports; works with no `.env` |
+| `CT-3.6.2` Fresh-machine test | Done | `scripts/smoke_stack.py`; CI job on every PR (clean checkout, no `.env`) |
+| `CT-3.6.3` README setup | Done | README "Getting Started" |
 
 ---
 
