@@ -1,12 +1,12 @@
 # CausalTrace — Dashboard (Layer 5)
 
-**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client) · `CT-3.4.1–3` (Screen 1, trace list) · `CT-3.5.1–5` (Screen 2, trace detail)
+**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client) · `CT-3.4.1–3` (Screen 1, trace list) · `CT-3.5.1–5` (Screen 2, trace detail) · `CT-4.1.1–7` (Screen 3, agent drill-down)
 **Code:** `dashboard/` (React 19 + Vite 8) · how to run it: `dashboard/README.md`
 **Tests:** `npm test` (unit), `npm run lint`; CI job "Dashboard — lint & test"
 
 The scaffold (§1–3) is what the three screens are built on: Screen 1 trace
 list (`CT-3.4`, §4), Screen 2 trace detail / flow bar (`CT-3.5`, §5) and
-Screen 3 agent drill-down (`CT-4.1`; a stub for now).
+Screen 3 agent drill-down (`CT-4.1`, §6).
 
 | `/`: Screen 1, trace list | `/runs/:runId`: Screen 2, trace detail |
 |---|---|
@@ -25,7 +25,7 @@ Screen 3 agent drill-down (`CT-4.1`; a stub for now).
   |---|---|---|
   | `/` | Screen 1, trace list | the full trace list (§4) |
   | `/runs/:runId` | Screen 2, trace detail | flow bar, root-cause card, replay (§5) |
-  | `/runs/:runId/agents/:role` | Screen 3, agent drill-down | stub: the agent's recorded input and output (`CT-4.1`) |
+  | `/runs/:runId/agents/:role` | Screen 3, agent drill-down | why it failed, actual vs corrected, downstream effect, suggested fix (§6) |
   | anything else | not found | link back |
 
 - **Router:** `src/router/`, about 100 lines with no dependency.
@@ -282,8 +282,9 @@ model per node (pure, tested); the components only render it.
   "(uncertain)" below 80 % confidence (`LOW_CONFIDENCE`; classifier doc §9).
 - **Before replay:** every node is gray and reads "not replayed".
 - **Interaction:** nodes are buttons. Click, or Tab + Enter/Space, selects
-  one. The selection strip describes it in words and offers "View *agent*
-  inputs"; the default selection is the primary root cause.
+  one. The selection strip describes it in words and offers "Open *agent*
+  details" (Screen 3); the default selection is the primary root cause, or
+  the agent you came back from (`?agent=`).
 - **Accessibility:** the same text is each node's accessible name and
   tooltip. "Show as table" gives exact values for every agent. The blame
   legend sits under the bar.
@@ -309,10 +310,10 @@ If this batch has no explanation yet:
 - A 503 (no `GEMINI_API_KEY`, model overloaded) shows the error and its
   hint. Both requests name the batch explicitly (`replay_batch_id`).
 
-**View inputs → Screen 3 stub (3.5.4).** The button sits on the card (root
-cause) and on the selection strip (any agent). It links to
-`/runs/:runId/agents/:role`, which shows that agent's recorded input and
-output as JSON. The real drill-down (corrected output, diff) is `CT-4.1`.
+**Into Screen 3 (3.5.4, wired fully in 4.1.7).** "See why the *agent*
+failed →" on the card (root cause), "Open *agent* details →" on the
+selection strip and the agent names in "Show as table" all open
+`/runs/:runId/agents/:role?batch=<this batch>` (§6).
 
 **Replay with fix (3.5.5).**
 
@@ -331,21 +332,141 @@ output as JSON. The real drill-down (corrected output, diff) is `CT-4.1`.
 
 ---
 
-## 6. Verification
+## 6. Screen 3: agent drill-down (CT-4.1)
+
+| Single root cause (stale retrieval), both actions open | Joint cause (critic), compared once the retriever is repaired |
+|---|---|
+| ![agent drill-down](images/dashboard/agent-drilldown.png) | ![joint](images/dashboard/agent-drilldown-joint.png) |
+
+**One request.** `GET /runs/{id}/agents/{role}?replay_batch_id=` (default:
+the newest batch) returns everything the screen shows. It is built by
+`drilldown/` from recorded data only: the trace, the replay batch, and the
+retriever's own scoring. There is no LLM and nothing is guessed. Every
+statement carries the recorded values it rests on, as **evidence** (label,
+value, where it is recorded); `tests/test_drilldown.py` checks every one of
+them exists. The page renders the response as is.
+
+**Status first.** A one-line verdict for this agent:
+
+| status | meaning |
+|---|---|
+| `not_replayed` | no replay yet: input, output and details only |
+| `blamed` | correcting it fixes the answer (or is needed for the joint fix) |
+| `unchanged` | the corrector found nothing to change |
+| `changed_not_blamed` | changed, but that alone doesn't fix the answer |
+| `correction_failed` / `not_tested` | the corrector failed / the agent wasn't in the batch |
+
+**Input (4.1.1).** Exactly what the agent received.
+
+- Fault-injection settings (`force_policy_id`, `force_order_id`,
+  `force_amount`, `truncate_fields`, …) are flagged as **test-harness
+  settings** and highlighted, so they are never mistaken for the pipeline's
+  own data.
+
+**Actual vs corrected (4.1.2).** Two columns: actual (red, ✕) and corrected
+(green, ✓).
+
+- Changed lines are highlighted on both sides, with a text marker (~ value,
+  ≠ type, + added, − removed), so colour is never alone.
+- A table lists every changed field, from `drilldown/diff.py` (leaf by
+  leaf; JSON-type changes such as `"49.99 dollars"` → `49.99` are their own
+  kind).
+- **Joint cause:** corrected alone, a joint-cause agent changes nothing,
+  because the other fault still decides the answer. Its own fault shows
+  once upstream is repaired, so both columns use the joint repair's world
+  (the blame report now records each repaired agent's output before and
+  after correction), and the page says so.
+
+**Details (4.1.3).** Step, model, latency, tokens, plus per role:
+
+| Role | Details |
+|---|---|
+| retriever | the returned document and its keyword score, and **how every document in the corpus scores for this query** (the retriever's own scoring), the returned one marked |
+| tool caller | tool, arguments, error, and **where each argument comes from** in the input ("nowhere" for an invented one) |
+| critic | decision, fallback, order fields received and missing |
+| planner | query type, lookup flags |
+| executor | decision received vs rendered |
+
+The toy corpus has no index or version dates; documents are identified by id
+(said on the page).
+
+**Why the wrong output was picked (4.1.4).** A mechanism card, chosen from
+the recorded values:
+
+| kind | when | e.g. |
+|---|---|---|
+| `wrong_document` | the corrected document differs | "returned 'standard_30_day' although 'electronics_14_day' matches this query better (3 keywords vs 1)" |
+| `ungrounded_arg` | a tool argument appears nowhere in the input; the corrected one does | "order_id = '1099', a value that appears nowhere in its input; the input has '1042'", then the different record it fetched |
+| `arg_type` | a tool argument has the wrong JSON type | "amount = '49.99 dollars' (a string) … needs a number", plus the tool's error |
+| `missing_context` | upstream fields didn't reach the agent, or it reports a field missing that its input contains | "reported order_date as missing, although its recorded input contains order_date = '2026-08-06'" |
+| `misrouted` / `decision_mismatch` | planner query type / executor rendered a different decision | |
+| `changed_fields` | none of the above | lists what the correction changes; no causal claim |
+
+- **Classifier tag:** the predicted failure type sits beside the card, marked
+  *(uncertain)* below 80 % as on Screen 2. The card is evidence; the tag is a
+  prediction, and the two can disagree (e.g. the two-fault critic is tagged
+  "Schema mismatch · 62 %" while the evidence shows missing context).
+- **Injected faults:** a harness note says when the fault was injected on
+  purpose.
+
+**Trace downstream effect (4.1.5).** The path from the corrected agent to the
+final answer:
+
+- **Each later agent:** shows *output changes* (with the changed fields,
+  original run vs with the fix), *same output*, *does not run*, or *runs
+  only in the replay*.
+- **The end:** the final answer before (✕ Wrong) → after (✓ Correct).
+- **Where the data comes from:** the blame report now keeps each
+  representative trial's counterfactual downstream outputs
+  (`replayed_downstream`). Batches stored before CT-4.1 show only the final
+  answers and say "replay again".
+- **Joint cause:** the panel explains that only the joint repair fixes the
+  answer.
+
+**Suggest a fix (4.1.6).** Three parts:
+
+1. **Verified:** "with only this change, the final answer becomes correct in
+   1 of 1 trial(s)", or that it's part of a joint fix.
+2. **The correction:** the exact field values, now → should be.
+3. **Prevent it:** concrete steps for the mechanism. For example: rank
+   documents and return the best match, which here is
+   'electronics_14_day'; take tool arguments only from planner-extracted
+   fields; validate arguments against the tool schema; pass the full tool
+   result and fail loudly instead of falling back.
+
+For injected faults, a note says the steps are what would prevent the same
+failure in a real pipeline. The steps come from a fixed rule per mechanism;
+there is no LLM.
+
+**Navigation (4.1.7).**
+
+- **Into Screen 3:** Screen 2's card, selection strip and table rows open the
+  agent with `?batch=` set to the batch on screen.
+- **Between agents:** tabs (with each agent's blame swatch and %) switch
+  agents within the same batch.
+- **Back:** "← Run" returns to Screen 2 with `?agent=<role>`, so that agent
+  stays selected.
+- **Errors:** an agent that didn't run in this trace gives "No *agent* in
+  this run" (404).
+
+---
+
+## 7. Verification
 
 | What | How |
 |---|---|
-| Unit (50 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting; trace-list URL ⇄ state ⇄ API params (defaults, invalid values, inclusive end day across month ends); DAG layout (chain, skipped stage, fan-out/in, skip edge, cycles, unknown endpoints); flow view model (blame join, colours, uncertain tags, verdict summaries, explanation-to-batch matching) |
+| Unit (55 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting; trace-list URL ⇄ state ⇄ API params (defaults, invalid values, inclusive end day across month ends); DAG layout (chain, skipped stage, fan-out/in, skip edge, cycles, unknown endpoints); flow view model (blame join, colours, uncertain tags, verdict summaries, explanation-to-batch matching); Screen 3 JSON lines with highlighted paths (incl. inherited marks, long arrays), URL state for Screen 2 ⇄ 3, labels |
+| Drill-down | `tests/test_drilldown.py` (offline, real pipeline + blame + classifier for every fault mechanism: exact mechanism sentences, diff kinds, document ranking, propagation steps and final answers, fixes, joint cause compared in the repaired world, not-replayed and old batches, unknown role, **every evidence value exists in the recorded data**); `tests/test_blame_downstream.py` (the new report fields); `tests/test_drilldown_route.py` (the endpoint offline: default/explicit batch, 401/404/422); `tests/test_drilldown_api.py` (the endpoint against Postgres) |
 | Backend | `tests/test_api.py`: invalid sort/date params → 422 (no DB); outcome filter, date range bounds, both sorts incl. missing durations, filters + sort + pagination together, `test_case_name` in list and detail (Postgres) |
 | Lint | `npm run lint` (CI). Authored offline against ESLint's full core-recommended rule set; the react-hooks / react-refresh plugins run in CI |
-| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Scaffold: client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), `X-API-Key` on every authenticated request. Trace list (60 mock runs): default order, both sorts both ways, every filter, the date range sent as local midnights with an exclusive end, page reset on filter change, back undoing a filter, deep links restoring the controls, both empty states, pagination, row click and keyboard opening Screen 2 and back returning to the same page. Trace detail, against **real pipeline output** (seed cases run, reference-blamed, classified and explained in Python, then served by the mock): node colours and percentages, ring + labels, failure types, left-to-right order, D3 edge paths, explanation + evidence, before/after answers, default and keyboard selection, the table view, View inputs → Screen 3 and back, a 4-agent run, Replay with fix recolouring the bar, Generate explanation → 503 shown → template succeeds, joint cause with an uncertain tag, not-failed, unattributed. Screenshots above. |
+| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Scaffold: client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), `X-API-Key` on every authenticated request. Trace list (60 mock runs): default order, both sorts both ways, every filter, the date range sent as local midnights with an exclusive end, page reset on filter change, back undoing a filter, deep links restoring the controls, both empty states, pagination, row click and keyboard opening Screen 2 and back returning to the same page. Trace detail, against **real pipeline output** (seed cases run, reference-blamed, classified and explained in Python, then served by the mock): node colours and percentages, ring + labels, failure types, left-to-right order, D3 edge paths, explanation + evidence, before/after answers, default and keyboard selection, the table view, View inputs → Screen 3 and back, a 4-agent run, Replay with fix recolouring the bar, Generate explanation → 503 shown → template succeeds, joint cause with an uncertain tag, not-failed, unattributed. Agent drill-down, against drill-downs built by `drilldown/` from real pipeline output: before replay (input with the harness field highlighted, output only), Replay with fix on Screen 2 → "See why the retriever failed" → Screen 3 with `?batch=`, mechanism + evidence + harness note, header pills, 5 changed lines highlighted on each side, the ranking with the returned document marked, Trace downstream effect (tool caller same, critic decision eligible → not_eligible, final Wrong → Correct), Suggest a fix (verified, 3 steps), `aria-expanded`, agent tabs keeping the batch, back to Screen 2 with the agent still selected, table links, the hallucinated-argument / schema-mismatch / truncation mechanisms, the joint-cause critic (upstream-repaired comparison, uncertain tag, joint propagation and fix), 404 for an agent not in the run. Screenshots above. |
 
 Manual check against the real API: start it and the dashboard (README), then
 open `/`. You should see "● API connected" and your runs; click one.
 
 ---
 
-## 7. Open items → schedule
+## 8. Open items → schedule
 
 | Item | Where |
 |---|---|

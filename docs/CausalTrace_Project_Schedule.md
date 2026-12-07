@@ -28,8 +28,8 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, in progress: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 27% (4.1 done: 7/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -308,7 +308,7 @@ section's.
 - [x] `CT-3.2.3` 🔴 Build guardrails against hallucinated claims: explanation must reference only fields present in the causal test result
   Status: Done | Owner: | Notes: explain/guardrails.py — 9 code-enforced checks (citations exist; numbers/agents/failure types match cited facts; causal claims only for blamed agents; no trace-content vocabulary; quotes; coverage); red-team test table; never returns an unguarded LLM explanation (template fallback)
 - [ ] `CT-3.2.4` 🧪 Human eval pass: read 10–15 generated explanations, flag any unsupported claims
-  Status: In Progress | Owner: | Notes: kit done — scripts/explanation_eval.py (15 runs, every verdict + agent; review sheet + CSV + --summarize); template baseline committed. REMAINING: run with GEMINI_API_KEY, human review of the LLM sheet, record rate in Explanation_Generator.md §5
+  Status: On Hold | Owner: | Notes: ON HOLD until priority Gemini keys (free-tier 503s; may fold into CT-4.3.3, the blind human eval). Before rerunning: add a per-call timeout + per-item progress/resume to scripts/explanation_eval.py. Kit done — scripts/explanation_eval.py (15 runs, every verdict + agent; review sheet + CSV + --summarize); template baseline committed. REMAINING: run with GEMINI_API_KEY, human review of the LLM sheet, record rate in Explanation_Generator.md §5
 - [x] `CT-3.2.5` `POST /runs/{id}/explain` API endpoint
   Status: Done | Owner: | Notes: + GET /runs/{id}/explanations[/{id}]; explanations table (schema_phase3.sql, FK to replay batch); api/explain_service.py; scripts/explain_run.py (incl. offline --case); 404/409/422/503 handling
 
@@ -357,20 +357,20 @@ section's.
 ## PHASE 4 — Drill-Down Panel, Evaluation, Refinement (Months 7–8)
 
 ### 4.1 Screen 3 — Agent Drill-Down Panel
-- [ ] `CT-4.1.1` Show flagged agent's exact input
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.2` Side-by-side "Actual output" (red/danger) vs "Corrected output" (green/success)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.3` Supporting metadata display (e.g. document index date for retrieval nodes)
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.4` "Why the wrong output was picked" mechanism card
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.5` "Trace downstream effect" action — shows how the bad output propagated
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.6` "Suggest a fix" action
-  Status: Not Started | Owner: | Notes:
-- [ ] `CT-4.1.7` Wire Screen 2 → Screen 3 navigation fully (replace stub from 3.5.4)
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-4.1.1` Show flagged agent's exact input
+  Status: Done | Owner: | Notes: Screen 3 input card; fault-injection hooks flagged + highlighted as test-harness settings; GET /runs/{id}/agents/{role} (drilldown/); docs/CausalTrace_Dashboard.md §6
+- [x] `CT-4.1.2` Side-by-side "Actual output" (red/danger) vs "Corrected output" (green/success)
+  Status: Done | Owner: | Notes: two columns with changed lines highlighted + text markers, diff table (drilldown/diff.py: value/type/added/removed); joint-cause agents compared in the repaired world (joint steps now store output_before + corrected_output)
+- [x] `CT-4.1.3` Supporting metadata display (e.g. document index date for retrieval nodes)
+  Status: Done | Owner: | Notes: per-role details; retriever: returned document + every corpus document's keyword score for the query; tool caller: where each argument comes from. The toy corpus has no index dates (documents by id; stated on the page)
+- [x] `CT-4.1.4` "Why the wrong output was picked" mechanism card
+  Status: Done | Owner: | Notes: drilldown/evidence.py: wrong_document, ungrounded_arg, arg_type, missing_context, misrouted, decision_mismatch, changed_fields; every sentence with its recorded evidence (tested to exist); harness note; classifier tag shown as uncertain < 80%
+- [x] `CT-4.1.5` "Trace downstream effect" action — shows how the bad output propagated
+  Status: Done | Owner: | Notes: blame report stores replayed_downstream (counterfactual outputs of re-run agents); timeline per downstream agent (changed fields / same / skipped / added) → final answer before vs after; pre-4.1 batches show final answers only
+- [x] `CT-4.1.6` "Suggest a fix" action
+  Status: Done | Owner: | Notes: replay-verified correction (fixes x of y trials / joint), exact field patch, prevention steps per mechanism (fixed rules, no LLM), harness note
+- [x] `CT-4.1.7` Wire Screen 2 → Screen 3 navigation fully (replace stub from 3.5.4)
+  Status: Done | Owner: | Notes: card / selection strip / table rows → /runs/:id/agents/:role?batch=; agent tabs keep the batch; back → Screen 2 with ?agent= selected
 
 ### 4.2 Evaluation Dataset 🔴
 - [ ] `CT-4.2.1` Decide dataset strategy: public (AgentBench/WebArena traces) vs. self-constructed vs. both
