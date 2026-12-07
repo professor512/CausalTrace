@@ -78,3 +78,11 @@ export function rangeLabel(offset, count, total) {
   if (!total || !count) return `0 of ${total || 0}`
   return `${offset + 1}–${offset + count} of ${total}`
 }
+
+// Test-case column: seed case name, "chat feedback" for a run judged on the
+// chat page (its case is user-feedback-<run_id>, CT-5.6.1), else "ad hoc".
+export function testCaseLabel(name) {
+  if (!name) return 'ad hoc'
+  if (name.startsWith('user-feedback-')) return 'chat feedback'
+  return name
+}

@@ -1,5 +1,6 @@
 import AppShell from './components/AppShell.jsx'
 import AgentPage from './pages/AgentPage.jsx'
+import ChatPage from './pages/ChatPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 import RunDetailPage from './pages/RunDetailPage.jsx'
 import RunListPage from './pages/RunListPage.jsx'
@@ -13,6 +14,7 @@ export default function App() {
 
   let page
   if (match?.route.name === 'runs') page = <RunListPage />
+  else if (match?.route.name === 'chat') page = <ChatPage />
   else if (match?.route.name === 'run') page = <RunDetailPage key={match.params.runId} runId={match.params.runId} />
   else if (match?.route.name === 'agent') {
     const { runId, role } = match.params
@@ -20,5 +22,5 @@ export default function App() {
   }
   else page = <NotFoundPage pathname={pathname} />
 
-  return <AppShell section={match ? 'runs' : undefined}>{page}</AppShell>
+  return <AppShell section={match ? (match.route.name === 'chat' ? 'chat' : 'runs') : undefined}>{page}</AppShell>
 }

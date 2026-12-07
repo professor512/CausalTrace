@@ -30,7 +30,7 @@
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 88% (all done except team items: 4.3.3 blind scoring → 4.4.3, 4.5.1 bug bash; 4.2.2 skipped: 23/26) |
-| Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
+| Phase 5 | Paper, polish, pitch, buffer | M9–M10 | In Progress | 14% (5.6 chat playground built: 5/36; 5.6.6 needs a Postgres + lint run) |
 
 ---
 
@@ -458,7 +458,7 @@ section's.
 - [ ] `CT-5.2.2` Seed the demo instance with a curated set of interesting failure traces (good storytelling examples)
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-5.2.3` Write demo script (2–3 minute walkthrough hitting all 3 screens)
-  Status: Not Started | Owner: | Notes:
+  Status: Not Started | Owner: | Notes: start on the chat page (`CT-5.6`): ask → 👎 → Find root cause → Full analysis (Screen 2) → Inspect (Screen 3)
 - [ ] `CT-5.2.4` UI polish pass: consistent spacing, loading states, empty states, error states
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-5.2.5` Record a backup demo video in case of live-demo failure during evaluation/defense
@@ -489,6 +489,25 @@ section's.
   Status: Not Started | Owner: | Notes:
 - [ ] `CT-5.5.4` Final submission package assembled (paper, code repo link, demo link/video, presentation)
   Status: Not Started | Owner: | Notes:
+
+### 5.6 Chat Playground — live-demo entry point (added Dec 2026)
+*Why:* for presentations, the audience should see a user ask the system a question like a chatbot, see a wrong answer, and watch CausalTrace find the agent that caused it, inside the existing Screen 1 → 2 → 3 flow. An ad-hoc question has no test case, so "correct" was undefined and the run couldn't be replayed; user feedback now supplies it.
+- [x] `CT-5.6.1` `POST /runs/{run_id}/feedback`: user verdict (`correct`, or `wrong` + expected answer, exact or contains) → the run's own test case `user-feedback-<run_id>`, `runs.is_correct` set, run becomes replayable
+  Status: Done | Owner: | Notes: api/feedback.py (pure) + api/feedback_service.py; no schema change (category golden / injected_failure as the run's injection says); 409 for runs created from a stored case; repeat feedback updates the same case
+- [x] `CT-5.6.2` `GET /test-cases`: stored scenarios for suggestion chips (feedback cases hidden unless `include_feedback=true`)
+  Status: Done | Owner: | Notes: api/routes/test_cases.py
+- [x] `CT-5.6.3` Dashboard chat page `/chat` ("Try it" in the header): composer + failure injection + LLM toggle, scenario chips, staged pipeline animation, answer bubble with the recorded flow bar, 👍/👎 + expected-answer form, Find root cause (reference/LLM corrector) → blame-coloured flow bar, verdict, top blame, template explanation, links into Screens 2 and 3
+  Status: Done | Owner: | Notes: src/pages/ChatPage.jsx, src/lib/chat.js; chat kept in sessionStorage across navigation; trace list / Screens 2–3 label feedback runs "chat feedback"
+- [x] `CT-5.6.4` 🧪 Tests for the chat flow
+  Status: Done | Owner: | Notes: tests/test_feedback.py (17, offline, incl. typed query + injected stale retrieval → feedback → reference replay blames retriever); tests/test_feedback_api.py (Postgres: feedback → replay, 409/404/422/401, test-case list); dashboard chat.test.js (10) + client/format tests; checked in headless Chromium against real pipeline output via a mock API
+- [x] `CT-5.6.5` 📄 Docs: Dashboard §6a, Replay CLI & API ("Where correct comes from"), dashboard README
+  Status: Done | Owner: | Notes: screenshots docs/images/dashboard/chat-*.png
+- [ ] `CT-5.6.6` Run the Postgres-backed tests (`tests/test_feedback_api.py`) and `npm run lint` locally or in CI; fix anything they find
+  Status: Not Started | Owner: | Notes: written without a Postgres / node_modules environment; offline Python tests, `npm test` logic and a browser smoke test passed
+- [ ] `CT-5.6.7` Rehearse the chat demo against the live stack (docker compose): 2–3 typed questions with injected failures, one golden, one un-injected "wrong" (shows unattributed honestly); include it in the backup video (`CT-5.2.5`)
+  Status: Not Started | Owner: | Notes: reference corrector works for any typed query with an injection; un-injected failures need the LLM corrector
+- [ ] `CT-5.6.8` (optional) Async replay for the LLM corrector from the chat page (background job + polling instead of one long request)
+  Status: Not Started | Owner: | Notes: today the request is synchronous (up to REPLAY_DEADLINE_S); fine for reference-corrector demos
 
 ---
 
@@ -532,6 +551,7 @@ Quick cross-reference so you can sanity-check nothing from the original architec
 - [ ] Dashboard Screen 1 — Trace list → `CT-3.4.*`
 - [ ] Dashboard Screen 2 — Flow bar / DAG + root cause card → `CT-3.5.*`
 - [ ] Dashboard Screen 3 — Agent drill-down → `CT-4.1.*`
+- [x] Chat playground (live-demo entry point: ask, judge, find root cause) → `CT-5.6.*`
 - [ ] Docker packaging / deployment → `CT-3.6.*` (done), `CT-5.2.1`
 - [ ] Evaluation against benchmark/self-built dataset → `CT-4.2.*`, `CT-4.3.*`
 - [ ] Paper → `CT-5.1.*`

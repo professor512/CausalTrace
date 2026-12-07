@@ -12,6 +12,8 @@ from api.db.persistence import RunNotFoundError, load_trace_dict, save_trace
 from api.db.explanation_store import ExplanationNotFoundError, list_explanations, load_explanation
 from api.db.replay_store import ReplayBatchNotFoundError, list_replay_batches, load_replay_batch
 from api.deps import get_session
+from api.feedback import FeedbackError
+from api.feedback_service import FeedbackConflictError, record_feedback
 from api.explain_service import ExplainRequestError, NoReplayError, explain_run
 from api.replay_service import ReplayRequestError, replay_run
 from api.schemas import (
@@ -20,6 +22,7 @@ from api.schemas import (
     ExplainCreate,
     ExplanationList,
     ExplanationOut,
+    FeedbackCreate,
     FailureTypeFilter,
     ReplayBatchDetail,
     ReplayBatchList,
@@ -192,6 +195,28 @@ def get_run(run_id: UUID, session: Session = Depends(get_session)):
         return _detail(session, str(run_id))
     except RunNotFoundError as exc:
         raise HTTPException(404, f"no run with run_id {run_id}") from exc
+
+# ---------------------------------------------------------------------
+# CT-5.6.1 — user feedback: defines "correct" for an ad-hoc run
+# ---------------------------------------------------------------------
+@router.post("/{run_id}/feedback", response_model=RunDetail)
+def feedback(run_id: UUID, body: FeedbackCreate, session: Session = Depends(get_session)):
+    """The user judges an ad-hoc run's answer (the dashboard chat page). Creates
+    or updates the run's own test case `user-feedback-<run_id>`, links the run
+    to it and sets `is_correct`, so the run can then be replayed. 409 for runs
+    created from a stored test case (that case already defines "correct")."""
+    try:
+        record_feedback(session, str(run_id), verdict=body.verdict,
+                        expected_answer=body.expected_answer, match=body.match)
+    except RunNotFoundError as exc:
+        raise HTTPException(404, f"no run with run_id {run_id}") from exc
+    except FeedbackConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except FeedbackError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    session.commit()
+    return _detail(session, str(run_id))
+
 
 # ---------------------------------------------------------------------
 # CT-2.4.3 — counterfactual replay + blame scores

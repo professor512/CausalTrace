@@ -37,6 +37,15 @@ The CLI and the API both call the same function,
 - An ad-hoc run (plain `query`) has none. Pass `test_case_name` for a case
   with the **same query**, or the replay is rejected (422 / exit 2). A run's
   own test case can't be overridden with a different one.
+- Or give the ad-hoc run **user feedback** first (CT-5.6.1, the dashboard's
+  chat page): `POST /runs/{run_id}/feedback` with `{"verdict": "correct"}` or
+  `{"verdict": "wrong", "expected_answer": "...", "match": "exact" | "contains"}`.
+  This creates (or updates) the run's own test case `user-feedback-<run_id>`,
+  links the run and sets `is_correct`; the run then replays like a seeded
+  one. Returns `RunDetail`. Errors: `404` unknown run · `409` run created
+  from a stored test case · `422` invalid body, run not completed, no text
+  answer. `GET /test-cases` lists the stored scenarios (feedback cases only
+  with `include_feedback=true`).
 
 Only `completed` runs with an executor node can be replayed.
 

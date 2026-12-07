@@ -57,6 +57,43 @@ class RunList(BaseModel):
     limit: int
     offset: int
 
+
+# ---------------------------------------------------------------------
+# CT-5.6.1 — user feedback (chat page) and preset test cases
+# ---------------------------------------------------------------------
+class FeedbackCreate(BaseModel):
+    """Body of POST /runs/{run_id}/feedback."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    verdict: Literal["correct", "wrong"]
+    # what the answer should have been; required for "wrong"
+    expected_answer: Optional[str] = Field(default=None, min_length=1, max_length=500)
+    # exact: the whole answer must equal it; contains: the answer must contain it (case-insensitive)
+    match: Literal["exact", "contains"] = "exact"
+
+    @model_validator(mode="after")
+    def _expected_for_wrong(self):
+        if self.verdict == "wrong" and self.expected_answer is None:
+            raise ValueError("expected_answer is required when verdict is 'wrong'")
+        return self
+
+
+class TestCaseSummary(BaseModel):
+    __test__ = False  # not a pytest test class
+    model_config = ConfigDict(from_attributes=True)
+
+    test_case_id: str
+    name: str
+    category: str
+    failure_type: Optional[str] = None
+    query: str
+
+
+class TestCaseList(BaseModel):
+    __test__ = False
+    items: list[TestCaseSummary]
+
 # ---------------------------------------------------------------------
 # CT-2.4.3 — counterfactual replay + blame scores
 # ---------------------------------------------------------------------

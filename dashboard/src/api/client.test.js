@@ -137,3 +137,14 @@ test('config comes from Vite env with safe defaults', () => {
   assert.deepEqual(readConfig({}), { baseURL: '/api', apiKey: '' })
   assert.deepEqual(readConfig({ VITE_API_BASE_URL: 'http://x', VITE_API_KEY: 'k' }), { baseURL: 'http://x', apiKey: 'k' })
 })
+
+test('chat endpoints (CT-5.6): feedback and test cases', async () => {
+  const http = fakeHttp()
+  const api = createApiClient({ http })
+  await api.giveFeedback('r1', { verdict: 'wrong', expected_answer: 'No' })
+  await api.listTestCases()
+  assert.deepEqual(http.calls.map((c) => `${c.method.toUpperCase()} ${c.url}`),
+    ['POST /runs/r1/feedback', 'GET /test-cases'])
+  assert.deepEqual(http.calls[0].data, { verdict: 'wrong', expected_answer: 'No' })
+  assert.throws(() => api.giveFeedback('', {}), /runId is required/)
+})

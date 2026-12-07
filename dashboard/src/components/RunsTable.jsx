@@ -1,4 +1,4 @@
-import { correctness, failureLabel, formatDuration, formatTimestamp, runStatus, shortId } from '../lib/format.js'
+import { correctness, failureLabel, formatDuration, formatTimestamp, runStatus, shortId, testCaseLabel } from '../lib/format.js'
 import { navigate } from '../router/history.js'
 import Link from '../router/Link.jsx'
 import { isModifiedClick } from '../router/match.js'
@@ -58,7 +58,7 @@ export default function RunsTable({ runs, sort, order, onSort, busy = false }) {
                     {shortId(run.run_id)}
                   </Link>
                 </td>
-                <td>{run.test_case_name ?? <span className="ct-muted">ad hoc</span>}</td>
+                <td>{run.test_case_name ? testCaseLabel(run.test_case_name) : <span className="ct-muted">ad hoc</span>}</td>
                 <td>
                   <Pill tone={c.tone} icon={c.icon}>
                     {c.label}
