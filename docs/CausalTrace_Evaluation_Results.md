@@ -254,6 +254,42 @@ python scripts\run_evaluation.py --corrector llm --refined --rpm 12     # 35 run
 same runs: top-1, exact, shared blame and no-attribution per group, plus
 the runs that changed.
 
+**Result (2026-12-07; 34 of the 35 runs; one control wasn't saved after a
+provider error):**
+
+| v1 group | Runs | Top-1 v1 → v2 | Exact v1 → v2 | Shared blame v1 → v2 | No attribution v1 → v2 |
+|---|---:|---|---|---|---|
+| v1 misses (all refunds) | 11 | 0 → **11** | 0 → 8 | 0 → 3 | 8 → **0** |
+| v1 shared blame | 12 | 12 → 12 | 0 → **11** | 12 → **1** | 0 → 0 |
+| control (v1 hits) | 11 | 11 → 11 | 11 → 10 | 0 → 1 | 0 → 0 |
+
+- **Top-1:** 11 fixed, 0 broken (McNemar p ≈ 0.001).
+- **Whole sample, assuming the remaining v1 runs (all hits outside this
+  re-run) behave the same under v2:** top-1 on the LLM corrector's failures
+  goes from 62/73 to **73/73**.
+
+**Both findings are confirmed as causes:**
+
+- **Hidden state (finding 5):** with the order record readable, every
+  refund miss is attributed to the right agent. All 8 unattributed runs
+  are now attributed.
+- **Compensation (finding 6):** with the no-compensation rule, 11 of the 12
+  shared-blame runs now blame only the true root.
+
+**What's left: the same hidden-state problem one agent later.** 4 refund
+runs still share the blame with the critic, and one control
+(critic truncation) now shares with the executor.
+
+- **Why:** the critic also reads the order total internally
+  (`agents/critic.py`, `_ORDER_TABLE[...]["order_total"]`) to check a refund
+  amount. Its corrector can't see it, so a corrected critic can confirm a
+  wrong amount.
+- **Fix:** extend the read-only data access to the critic for refunds. It's
+  a one-role change to `read_only_context`, recorded for the next
+  refinement together with a small re-run.
+- **The general rule:** every agent whose decision depends on data it
+  reads must have that read available to its corrector.
+
 ## 6. Explanation quality, blind human evaluation (CT-4.3.3; completes CT-3.2.4)
 
 ```powershell

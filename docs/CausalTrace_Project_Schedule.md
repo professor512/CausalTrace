@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 65% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring; 4.4.2 done, 4.4.1 needs the refined LLM run: 17/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 69% (4.1, 4.2 done, 4.2.2 skipped; 4.3 done except 4.3.3 team scoring; 4.4.1, 4.4.2 done; 4.4.3 waits for 4.3.3: 18/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -397,8 +397,8 @@ section's.
   Status: Done | Owner: | Notes: same information for all (trace + "answer wrong"): log heuristic 52.5% (best), first agent 35%, majority role 34%, last agent 26%, random 25% vs CausalTrace 100% (reference); paired McNemar p ≈ 1e-67; most faults leave no error in the logs. Re-check with the LLM corrector numbers
 
 ### 4.4 Refinement
-- [ ] `CT-4.4.1` Refine blame score formula based on 4.3.1 results
-  Status: In Progress | Owner: | Notes: done: LLM-corrector prompt v2 (corrector-v2): read-only data access for agents that read hidden state (tool caller → order record) + no-compensation rules; `--refined` re-run (v1 misses + shared + 12 controls) with before/after in eval_v1_metrics.md §6. REMAINING: run it (`run_evaluation.py --corrector llm --refined --rpm 12`, ~200 calls). The blame formula itself is unchanged (the 4.3 errors came from corrections, not scoring). From 4.3.1: (a) compensation — a downstream LLM correction that "fixes" the answer despite a faulty input shares blame 50/50 (12 runs); (b) latent faults in agents that never ran are invisible (4 joint causes); (c) hidden state — refunds need the order total, which the tool caller reads internally and doesn't record, so input-only corrections guess it (all 11 LLM-corrector misses): record such reads in the trace, or let the corrector repeat them in the sandbox; (d) constrain LLM corrections to the agent's own input
+- [x] `CT-4.4.1` Refine blame score formula based on 4.3.1 results
+  Status: Done | Owner: | Notes: LLM-corrector prompt v2 (read-only data access for hidden state + no-compensation rules); re-run on v1 misses + shared + controls: top-1 11 fixed / 0 broken (p≈0.001), no-attribution 8→0, shared blame 12→1 on the shared group; whole-sample estimate 62/73 → 73/73. The blame formula itself is unchanged (the errors came from corrections, not scoring). Remaining (next refinement): the critic also reads the order total → extend read-only access to the critic for refunds (4 refund runs still share blame with it). From 4.3.1: (a) compensation — a downstream LLM correction that "fixes" the answer despite a faulty input shares blame 50/50 (12 runs); (b) latent faults in agents that never ran are invisible (4 joint causes); (c) hidden state — refunds need the order total, which the tool caller reads internally and doesn't record, so input-only corrections guess it (all 11 LLM-corrector misses): record such reads in the trace, or let the corrector repeat them in the sandbox; (d) constrain LLM corrections to the agent's own input
 - [x] `CT-4.4.2` Retrain/tune classifier based on 4.3.2 results
   Status: Done | Owner: | Notes: classifier v2: + io_decision_overridden (renders a different decision than it received); same training scenarios/labels (dataset_v2 card = v1); held-out conditional 98.2% → 100% (two-fault roots 103/112 → 112/112), singles unchanged; shipped GBM stress tests unchanged; SGC comparison's LOFO `other` recall 0.63 → 0.06 (recorded). docs/CausalTrace_Failure_Classifier.md §12, docs/results/failure_classifier_v2.md
 - [ ] `CT-4.4.3` Iterate explanation prompt based on 4.3.3 findings
