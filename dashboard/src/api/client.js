@@ -89,9 +89,9 @@ export function errorHint(error) {
     case 'auth':
       return 'npm run dev: set VITE_API_KEY in dashboard/.env.local to a key from API_KEYS, then restart it. Docker: DASHBOARD_API_KEY must be one of the keys in API_KEYS (docker compose up -d after editing .env).'
     case 'unavailable':
-      return 'A backend dependency is unavailable (API_KEYS or GEMINI_API_KEY not configured, or the model is overloaded).'
+      return 'A backend dependency is unavailable: API_KEYS or GEMINI_API_KEY not configured, the Gemini key rejected or its daily quota used up, or the model overloaded. Nothing was saved; retry later, or use the reference corrector / template explanation.'
     case 'timeout':
-      return 'Try again; long replays can take minutes with the LLM corrector.'
+      return 'The request ran past its time budget and nothing was saved. Try again; LLM replays can take minutes when the model is slow or rate-limited.'
     default:
       return null
   }

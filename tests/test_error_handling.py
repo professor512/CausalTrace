@@ -159,3 +159,29 @@ def test_provider_errors_are_redacted_before_logs_exceptions_and_reports():
     assert paced.generate_content(model="m", contents="x") == "ok"
     assert logged and not any(FAKE_KEY in m for m in logged)
     assert FAKE_KEY not in _short(RuntimeError(f"bad request key={FAKE_KEY}"))  # stored in report errors
+
+
+# ---------------------------------------------------------------- CT-4.5.2: traces beyond the 5-agent engine
+def test_a_12_node_trace_is_refused_with_a_clear_reason(trace):
+    """The replay engine re-executes the five pipeline agents by role
+    (docs/CausalTrace_Performance.md §3). A larger DAG is rejected up front,
+    with the reason, instead of failing halfway through the replays."""
+    big = copy.deepcopy(trace)
+    for i in range(5, 12):
+        extra = copy.deepcopy(trace["nodes"][i % 5])
+        extra.update(node_id=f"extra-{i}", agent_role=f"agent_{i}", sequence_index=i)
+        big["nodes"].append(extra)
+    with pytest.raises(MalformedTraceError, match="unknown agent_role 'agent_5'"):
+        validate_trace(big)
+
+
+def test_scoring_a_trace_stays_fast():
+    """Regression guard: the reference replay of a whole trace (every single-
+    agent replay + joint repair) took ~15 ms median on the dev machine."""
+    import time
+
+    t = run_case(CASE)[0].to_dict()
+    t0 = time.perf_counter()
+    for _ in range(5):
+        score_trace(t, ReferenceCorrector(), CASE)
+    assert (time.perf_counter() - t0) / 5 < 1.0

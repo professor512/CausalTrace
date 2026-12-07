@@ -27,6 +27,10 @@ test('ids and percentages', () => {
   assert.equal(formatPercent(1), '100%')
   assert.equal(formatPercent(0.615, 1), '61.5%')
   assert.equal(formatPercent(undefined), '—')
+  assert.equal(formatPercent(0), '0%')
+  assert.equal(formatPercent(0.003), '<1%')
+  assert.equal(formatPercent(0.0003, 1), '<0.1%')
+  assert.equal(formatPercent(0.006), '1%')
 })
 
 test('status never relies on color alone', () => {
