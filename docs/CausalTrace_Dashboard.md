@@ -1,17 +1,16 @@
 # CausalTrace — Dashboard (Layer 5)
 
-**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client) · `CT-3.4.1–3` (Screen 1, trace list)
+**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client) · `CT-3.4.1–3` (Screen 1, trace list) · `CT-3.5.1–5` (Screen 2, trace detail)
 **Code:** `dashboard/` (React 19 + Vite 8) · how to run it: `dashboard/README.md`
 **Tests:** `npm test` (unit), `npm run lint`; CI job "Dashboard — lint & test"
 
 The scaffold (§1–3) is what the three screens are built on: Screen 1 trace
-list (`CT-3.4`, §4, done), Screen 2 trace detail / flow bar (`CT-3.5`) and
-Screen 3 agent drill-down (`CT-4.1`). Screen 2 is still a placeholder showing
-the run header.
+list (`CT-3.4`, §4), Screen 2 trace detail / flow bar (`CT-3.5`, §5) and
+Screen 3 agent drill-down (`CT-4.1`; a stub for now).
 
-| `/`: Screen 1, trace list | `/runs/:runId`: placeholder |
+| `/`: Screen 1, trace list | `/runs/:runId`: Screen 2, trace detail |
 |---|---|
-| ![trace list](images/dashboard/trace-list.png) | ![run detail](images/dashboard/scaffold-run-detail.png) |
+| ![trace list](images/dashboard/trace-list.png) | ![trace detail](images/dashboard/trace-detail.png) |
 
 ---
 
@@ -25,7 +24,8 @@ the run header.
   | Path | Screen | Today |
   |---|---|---|
   | `/` | Screen 1, trace list | the full trace list (§4) |
-  | `/runs/:runId` | Screen 2, trace detail | run header from `GET /runs/{id}`, blame-scale legend |
+  | `/runs/:runId` | Screen 2, trace detail | flow bar, root-cause card, replay (§5) |
+  | `/runs/:runId/agents/:role` | Screen 3, agent drill-down | stub: the agent's recorded input and output (`CT-4.1`) |
   | anything else | not found | link back |
 
 - **Router:** `src/router/`, about 100 lines with no dependency.
@@ -248,21 +248,104 @@ any database.
 
 ---
 
-## 5. Verification
+## 5. Screen 2: trace detail (CT-3.5)
+
+![joint cause](images/dashboard/trace-detail-joint.png)
+
+Data: `GET /runs/{id}` (header, nodes, edges), the run's newest replay batch
+(`GET /runs/{id}/replays?limit=1`, then `/replays/{batch}`), and its
+explanations, of which only one generated from **that exact batch** is shown
+(`lib/flow.js` `explanationFor`). `lib/flow.js` turns these into one view
+model per node (pure, tested); the components only render it.
+
+**Flow bar: DAG left to right (3.5.1).**
+
+- **Layout:** `lib/dagLayout.js` is a pure, tested longest-path layered
+  layout. Each node sits right of everything it depends on; order within a
+  layer follows `sequence_index`.
+- **Shapes:** v1 traces are chains, and skipped stages simply shorten them.
+  Fan-out/fan-in and skip edges lay out correctly too, and cycles keep every
+  node.
+- **Rendering:** React renders the SVG; D3's `linkHorizontal` draws the edges
+  as arrowed curves.
+- **Size:** it scales down to the card width, never up, and scrolls
+  sideways if needed.
+
+**Colour and labels by blame (3.5.2).**
+
+- **Fill:** each node is filled with `blameColor(blame)` from the validated
+  gray → red scale (§2) and prints its blame %, so colour never carries the
+  value alone. Label ink is `blameInk` (≥ 4.5:1).
+- **Root causes:** a 2 px ink ring, labelled "ROOT CAUSE" (or "ALSO ROOT
+  CAUSE" for a second root / joint cause).
+- **Failure type:** the predicted type sits under the node, marked
+  "(uncertain)" below 80 % confidence (`LOW_CONFIDENCE`; classifier doc §9).
+- **Before replay:** every node is gray and reads "not replayed".
+- **Interaction:** nodes are buttons. Click, or Tab + Enter/Space, selects
+  one. The selection strip describes it in words and offers "View *agent*
+  inputs"; the default selection is the primary root cause.
+- **Accessibility:** the same text is each node's accessible name and
+  tooltip. "Show as table" gives exact values for every agent. The blame
+  legend sits under the bar.
+
+**Root-cause card (3.5.3)**, below the flow bar:
+
+| Verdict | Card |
+|---|---|
+| none yet | "Not replayed yet" + what Replay with fix does |
+| `root_cause` | "Root cause: retriever" (or "Root causes: …" for a tie), the failure type pill with confidence, **final answer vs answer after correcting the root cause**, the explanation |
+| `joint_cause` | "Joint cause: retriever + critic", a type pill per agent (amber "?" when uncertain), the explanation |
+| `not_failed` | green "The final answer was correct" |
+| `unattributed` / `inconclusive` | amber "No root cause found" / "Inconclusive", with what to try |
+
+The explanation (CT-3.2) is shown with the model (or "template") and prompt
+version, any fallback reason, and an **Evidence** disclosure listing every
+sentence with the facts it cites and their values.
+
+If this batch has no explanation yet:
+
+- **Generate explanation** calls `POST /explain` with the LLM.
+- **Use template (no LLM)** calls it with the template.
+- A 503 (no `GEMINI_API_KEY`, model overloaded) shows the error and its
+  hint. Both requests name the batch explicitly (`replay_batch_id`).
+
+**View inputs → Screen 3 stub (3.5.4).** The button sits on the card (root
+cause) and on the selection strip (any agent). It links to
+`/runs/:runId/agents/:role`, which shows that agent's recorded input and
+output as JSON. The real drill-down (corrected output, diff) is `CT-4.1`.
+
+**Replay with fix (3.5.5).**
+
+- **Controls:** the flow card header has the corrector choice (reference,
+  instant; or LLM, which needs `GEMINI_API_KEY`) and **Replay with fix**, the
+  primary button until a replay exists.
+- **What it does:** it calls `POST /runs/{id}/replay`, which corrects each
+  agent in turn and replays downstream in the sandbox. While it runs, the
+  button reads "Replaying…", the bar dims (`aria-busy`) and a status line
+  says what is happening.
+- **When it finishes:** the batch list is re-read, so the new batch becomes
+  the latest and the bar recolours, the card updates, and the explanation
+  section resets for the new batch. No page reload is needed.
+- **On failure:** errors (e.g. 503 for the LLM corrector) show inline.
+- **Mutations:** both actions go through `api/useAction.js`.
+
+---
+
+## 6. Verification
 
 | What | How |
 |---|---|
-| Unit (36 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting; trace-list URL ⇄ state ⇄ API params (defaults, invalid values, inclusive end day across month ends) |
+| Unit (50 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting; trace-list URL ⇄ state ⇄ API params (defaults, invalid values, inclusive end day across month ends); DAG layout (chain, skipped stage, fan-out/in, skip edge, cycles, unknown endpoints); flow view model (blame join, colours, uncertain tags, verdict summaries, explanation-to-batch matching) |
 | Backend | `tests/test_api.py`: invalid sort/date params → 422 (no DB); outcome filter, date range bounds, both sorts incl. missing durations, filters + sort + pagination together, `test_case_name` in list and detail (Postgres) |
 | Lint | `npm run lint` (CI). Authored offline against ESLint's full core-recommended rule set; the react-hooks / react-refresh plugins run in CI |
-| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Scaffold: client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), `X-API-Key` on every authenticated request. Trace list (60 mock runs): default order, both sorts both ways, every filter, the date range sent as local midnights with an exclusive end, page reset on filter change, back undoing a filter, deep links restoring the controls, both empty states, pagination, row click and keyboard opening Screen 2 and back returning to the same page. Screenshots above. |
+| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Scaffold: client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), `X-API-Key` on every authenticated request. Trace list (60 mock runs): default order, both sorts both ways, every filter, the date range sent as local midnights with an exclusive end, page reset on filter change, back undoing a filter, deep links restoring the controls, both empty states, pagination, row click and keyboard opening Screen 2 and back returning to the same page. Trace detail, against **real pipeline output** (seed cases run, reference-blamed, classified and explained in Python, then served by the mock): node colours and percentages, ring + labels, failure types, left-to-right order, D3 edge paths, explanation + evidence, before/after answers, default and keyboard selection, the table view, View inputs → Screen 3 and back, a 4-agent run, Replay with fix recolouring the bar, Generate explanation → 503 shown → template succeeds, joint cause with an uncertain tag, not-failed, unattributed. Screenshots above. |
 
 Manual check against the real API: start it and the dashboard (README), then
 open `/`. You should see "● API connected" and your runs; click one.
 
 ---
 
-## 6. Open items → schedule
+## 7. Open items → schedule
 
 | Item | Where |
 |---|---|

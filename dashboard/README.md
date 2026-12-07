@@ -42,11 +42,15 @@ src/
   routes.js           route table + path builders (paths.run(id))
   router/             dependency-free router: match.js (pure), history.js (useLocation, navigate), Link.jsx
   api/                client.js (axios, one method per endpoint, ApiError), config.js,
-                      ApiProvider.jsx + context.js (useApi), useRequest.js (fetch hook)
+                      ApiProvider.jsx + context.js (useApi), useRequest.js (fetch hook), useAction.js (buttons)
   theme/              tokens.css (CSS variables), tokens.js (same values for D3), base.css
   components/         AppShell, ApiStatus, Card, Pill, BlameLegend, States (Loading, ErrorState),
-                      RunsTable, FilterBar, Pagination (Screen 1)
-  pages/              RunListPage (/, Screen 1 trace list), RunDetailPage (/runs/:runId), NotFoundPage
+                      RunsTable, FilterBar, Pagination (Screen 1),
+                      FlowBar, BlameTable, RootCauseCard (Screen 2)
+  pages/              RunListPage (/), RunDetailPage (/runs/:runId), AgentPage (/runs/:runId/agents/:role, stub),
+                      NotFoundPage
   lib/format.js       durations, timestamps, ids, status and failure-type labels
   lib/runQuery.js     trace-list filters/sort/page: URL <-> state <-> GET /runs params
+  lib/dagLayout.js    left-to-right DAG layout for the flow bar
+  lib/flow.js         Screen 2 view model: trace nodes + replay batch -> colours, labels, verdict
 ```
