@@ -129,7 +129,7 @@ for item in items:
 
 `python scripts/build_eval_dataset.py --check` (and the test suite) fails if the committed file and a fresh build differ.
 
-## 6. LLM-agent subset (CT-4.2.3, generated when the priority Gemini keys are available)
+## 6. LLM-agent subset (CT-4.2.3)
 
 ```powershell
 python scripts/build_eval_dataset.py --llm --limit 5     # try a few first
@@ -163,6 +163,36 @@ python scripts/build_eval_dataset.py --llm --rpm 10      # the rest, <= 10 Gemin
     new in `api/config/llm_client.py`, and it also protects the dashboard's
     LLM buttons, which could previously hang on a silent call.
 
+### Generated (2026-12-07, `gemini-3.5-flash-lite`, `data/eval/eval_v1_llm.jsonl`)
+
+| | Items |
+|---|---:|
+| Golden, answered right by the LLM pipeline (`not_failed`) | 6 |
+| Single fault, answer wrong (root cause = the hooked agent) | 30: 6 per failure type |
+| Single fault, masked | 0 |
+| Organic, `not_reproduced` | 1 |
+| LLM fallbacks | 0 |
+
+- **Traces:** 36 recorded, with 105 agent steps answered by Gemini. The
+  tool caller is rule-based, and some agents had their output forced by a
+  fault setting, so those steps have no model.
+- **Every injected fault broke the LLM pipeline's answer.** The rule-based
+  pipeline masks about a quarter of the same kinds of fault.
+- **The organic retriever bug does not occur with the LLM retriever:** the
+  gift-card policy question is answered correctly. The bug belongs to the
+  keyword path.
+- **First attempt:** at `--rpm 10` per *item* (before the fix), 23 of 32
+  items fell back on rate limits.
+- **The fixed run:** pacing per *call* at `--rpm 8`, with retries, finished
+  all 23 in about 13 minutes (≈ 20–50 s per item). One `503 overloaded` was
+  retried and succeeded.
+
+`tests/test_eval_dataset.py` checks the committed file:
+
+- every selected item is present exactly once, with no fallbacks;
+- labels match how each item was built;
+- every labelled item carries a recorded trace with Gemini-answered steps.
+
 ## 7. Limitations
 
 - **The domain is narrow:** one toy pipeline with six fixture orders and
@@ -185,7 +215,6 @@ python scripts/build_eval_dataset.py --llm --rpm 10      # the rest, <= 10 Gemin
 
 | Item | Where |
 |---|---|
-| Generate the LLM subset | when priority Gemini keys are available (same time as CT-3.2.4) |
 | Metrics on this set: attribution, classifier, cost, baseline | `CT-4.3.1`–`4.3.5` |
 | Optional public pilot (a few AgentBench / WebArena traces, hand-labelled, partial replay) as a case study | after `CT-4.3`, if time allows |
 | The retriever tie-break bug (§4): document as a known limitation, or fix in a later pipeline version (that changes the training grid) | decide before the paper |

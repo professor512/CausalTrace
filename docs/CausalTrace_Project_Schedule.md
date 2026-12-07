@@ -29,7 +29,7 @@
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
 | Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, on hold until priority Gemini keys: 26/27) |
-| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 46% (4.1, 4.2 done; 4.2.2 skipped; LLM subset run pending keys: 12/26) |
+| Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | In Progress | 46% (4.1, 4.2 done, 4.2.2 skipped: 12/26) |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
 ---
@@ -378,7 +378,7 @@ section's.
 - [x] `CT-4.2.2` If public: adapt AgentBench/WebArena traces into our trace schema
   Status: Skipped | Owner: | Notes: not chosen in 4.2.1 (no per-step ground truth, not replayable); optional public pilot listed as an open item
 - [x] `CT-4.2.3` If self-built: expand injected-failure scenarios to a larger, more varied set (target: 50–100+ labeled runs)
-  Status: Done | Owner: | Notes: evaluation/dataset.py → data/eval/eval_v1.jsonl: 842 items (58 golden, 5 organic, 485 single + 161 masked, 104 two-fault incl. 40 joint + 29 masked), all 5 failure types × all agents. LLM-agent subset generator ready (evaluation/llm_subset.py, 41 items, traces recorded); RUN PENDING priority Gemini keys
+  Status: Done | Owner: | Notes: evaluation/dataset.py → data/eval/eval_v1.jsonl: 842 items (58 golden, 5 organic, 485 single + 161 masked, 104 two-fault incl. 40 joint + 29 masked), all 5 failure types × all agents. LLM-agent subset generated (evaluation/llm_subset.py → data/eval/eval_v1_llm.jsonl: 37 items, 36 labelled with recorded Gemini traces, 0 fallbacks; per-call pacing + retries)
 - [x] `CT-4.2.4` Ground-truth labeling: which node actually caused each failure, what type
   Status: Done | Owner: | Notes: never from CausalTrace: by construction (single), masked → not_failed, fault removal (two faults: minimal removal sets → root / joint), intervention (organic: oracle document fixes it); re-checked by re-running in tests. Found a real retriever tie-break bug (5 organic failures)
 - [x] `CT-4.2.5` Hold out a test split not used during classifier training (3.1.2)

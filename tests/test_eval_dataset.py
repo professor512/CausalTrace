@@ -271,3 +271,30 @@ def test_paced_client_limits_calls_per_minute_and_retries_temporary_errors():
     hard = llm_subset.PacedClient(FakeGenai([ValueError("400 INVALID_ARGUMENT")]), sleep=sleep, log=lambda m: None)
     with pytest.raises(ValueError):
         hard.generate_content(model="m", contents="x")  # not temporary: no retry
+
+
+def test_committed_llm_subset_is_complete_and_clean(items):
+    """data/eval/eval_v1_llm.jsonl (generated with Gemini, committed): every
+    selected item present once, no fallbacks, labels consistent with how the
+    item was built, and a recorded LLM trace for every labelled item."""
+    path = llm_subset.DEFAULT_LLM_PATH
+    if not path.exists():
+        pytest.skip("LLM subset not generated")
+    recs = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    selected = {i.name: i for i in llm_subset.select_llm_items(items)}
+    assert sorted(r["name"] for r in recs) == sorted(selected)
+    assert all(r["status"] != "llm_fallback" for r in recs)
+    for r in recs:
+        for part in ("clean", "injected"):
+            assert not (r.get(part) or {}).get("fallbacks"), r["name"]
+        item = selected[r["name"]]
+        assert r["split"] == "test" and r["query"] == item.query and r["faults"] == item.faults
+        if r["status"] == "labelled":
+            models = {n.get("model_used") for n in r["trace"]["nodes"]}
+            assert any(m and m.startswith("gemini") for m in models), r["name"]  # really an LLM run
+            if r["kind"] == "single":
+                f = item.faults[0]
+                assert r["expected_roots"] == [f["role"]] and r["expected_failure_types"] == {f["role"]: f["failure_type"]}
+                assert r["injected"]["correct"] is False and r["clean"]["correct"] is True
+            elif r["kind"] == "golden":
+                assert r["expected_verdict"] == "not_failed" and r["clean"]["correct"] is True
