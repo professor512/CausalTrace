@@ -71,7 +71,7 @@ Seven entities total: `TestCase`, `Run`, `Node`, `Edge`, `ReplayResult`, `Classi
 | `duration_ms` | integer, nullable | |
 | `created_by` | string | which API key/token triggered it (`CT-1.4.6`) |
 
-**Indices:** `run_id` (PK), plus an index on `status` and `injected_failure_type` — both are the primary filters on `GET /runs` (`CT-1.4.3`).
+**Indices:** `run_id` (PK), plus an index on `status` and `injected_failure_type` — both are the primary filters on `GET /runs` (`CT-1.4.3`). `CT-3.4.3` added filters on `is_correct` and a `started_at` range (served by the `started_at` index) and sorting by `duration_ms`, which is unindexed; that's fine at this scale, so add an index if the run table grows large.
 
 ---
 

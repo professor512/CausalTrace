@@ -215,3 +215,96 @@ def test_failure_type_mismatch_with_test_case_is_422(client, seeded):
         headers=H,
     )
     assert r.status_code == 422
+
+# ---- CT-3.4.3 GET /runs filtering + sorting (dashboard trace list) ----
+@pytest.mark.parametrize("query", [
+    "sort=name", "order=up", "is_correct=maybe", "started_from=yesterday",
+    "started_from=2026-01-02T00:00:00Z&started_to=2026-01-01T00:00:00Z",
+    "started_from=2026-01-01T00:00:00Z&started_to=2026-01-01T00:00:00Z",
+])
+def test_list_rejects_bad_sort_and_date_params(client_nodb, query):
+    assert client_nodb.get(f"/runs?{query}", headers=H).status_code == 422
+
+
+@pytest.fixture
+def dated_runs(client, seeded, db_session):
+    """Four runs moved to Jan 2001 (no other run lives there), with known
+    outcomes, durations and start times."""
+    from datetime import datetime, timezone
+
+    from api.db.models import Run
+
+    spec = [  # (test case, day, duration_ms)
+        ("golden-2", 1, 300),
+        ("injected-stale-retrieval-1", 2, 50),
+        ("injected-schema-mismatch-1", 3, None),
+        ("golden-3", 4, 900),
+    ]
+    ids = {}
+    for name, day, duration in spec:
+        rid = client.post("/runs", json={"test_case_name": name}, headers=H).json()["run_id"]
+        run = db_session.get(Run, rid)
+        run.started_at = datetime(2001, 1, day, 12, 0, tzinfo=timezone.utc)
+        run.duration_ms = duration
+        ids[name] = rid
+    db_session.flush()
+    return ids
+
+
+WINDOW = "started_from=2001-01-01T00:00:00Z&started_to=2001-02-01T00:00:00Z"
+
+
+def _names(client, extra=""):
+    body = client.get(f"/runs?{WINDOW}&limit=200{extra}", headers=H).json()
+    return [i["test_case_name"] for i in body["items"]], body
+
+
+def test_list_window_isolates_the_dated_runs_newest_first(client, dated_runs):
+    names, body = _names(client)
+    assert names == ["golden-3", "injected-schema-mismatch-1", "injected-stale-retrieval-1", "golden-2"]
+    assert body["total"] == 4
+
+
+def test_list_filters_by_outcome(client, dated_runs):
+    assert _names(client, "&is_correct=true")[0] == ["golden-3", "golden-2"]
+    wrong, body = _names(client, "&is_correct=false")
+    assert wrong == ["injected-schema-mismatch-1", "injected-stale-retrieval-1"]
+    assert body["total"] == 2
+
+
+def test_list_date_range_is_from_inclusive_to_exclusive(client, dated_runs):
+    body = client.get("/runs?started_from=2001-01-02T12:00:00Z&started_to=2001-01-04T12:00:00Z",
+                      headers=H).json()
+    assert [i["test_case_name"] for i in body["items"]] == ["injected-schema-mismatch-1", "injected-stale-retrieval-1"]
+    # no offset -> UTC
+    naive = client.get("/runs?started_from=2001-01-04T00:00:00&started_to=2001-01-05T00:00:00", headers=H).json()
+    assert [i["test_case_name"] for i in naive["items"]] == ["golden-3"]
+
+
+def test_list_sorts_by_start_time(client, dated_runs):
+    names = _names(client, "&sort=started_at&order=asc")[0]
+    assert names == ["golden-2", "injected-stale-retrieval-1", "injected-schema-mismatch-1", "golden-3"]
+
+
+def test_list_sorts_by_duration_with_missing_durations_last(client, dated_runs):
+    asc, body = _names(client, "&sort=duration_ms&order=asc")
+    assert asc == ["injected-stale-retrieval-1", "golden-2", "golden-3", "injected-schema-mismatch-1"]
+    assert [i["duration_ms"] for i in body["items"]] == [50, 300, 900, None]
+    desc = _names(client, "&sort=duration_ms&order=desc")[0]
+    assert desc == ["golden-3", "golden-2", "injected-stale-retrieval-1", "injected-schema-mismatch-1"]
+
+
+def test_list_filters_combine_with_sort_and_pagination(client, dated_runs):
+    body = client.get(f"/runs?{WINDOW}&is_correct=false&sort=duration_ms&order=asc&limit=1&offset=1",
+                      headers=H).json()
+    assert body["total"] == 2
+    assert [i["test_case_name"] for i in body["items"]] == ["injected-schema-mismatch-1"]
+
+
+def test_test_case_name_in_list_and_detail(client, dated_runs):
+    _, body = _names(client)
+    assert all(i["test_case_name"] for i in body["items"])
+    rid = dated_runs["golden-2"]
+    assert client.get(f"/runs/{rid}", headers=H).json()["test_case_name"] == "golden-2"
+    adhoc = client.post("/runs", json={"query": GOLDEN_2}, headers=H).json()
+    assert adhoc["test_case_name"] is None

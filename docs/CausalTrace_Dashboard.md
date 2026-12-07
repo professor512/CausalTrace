@@ -1,17 +1,17 @@
 # CausalTrace — Dashboard (Layer 5)
 
-**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client)
+**Tasks:** `CT-3.3.1` (app setup, routing) · `CT-3.3.2` (layout, design tokens) · `CT-3.3.3` (API client) · `CT-3.4.1–3` (Screen 1, trace list)
 **Code:** `dashboard/` (React 19 + Vite 8) · how to run it: `dashboard/README.md`
 **Tests:** `npm test` (unit), `npm run lint`; CI job "Dashboard — lint & test"
 
-This is the scaffold the three screens are built on: Screen 1 trace list
-(`CT-3.4`), Screen 2 trace detail / flow bar (`CT-3.5`) and Screen 3 agent
-drill-down (`CT-4.1`). Its two pages are working placeholders that prove the
-routing and the API wiring end to end.
+The scaffold (§1–3) is what the three screens are built on: Screen 1 trace
+list (`CT-3.4`, §4, done), Screen 2 trace detail / flow bar (`CT-3.5`) and
+Screen 3 agent drill-down (`CT-4.1`). Screen 2 is still a placeholder showing
+the run header.
 
-| `/` | `/runs/:runId` |
+| `/`: Screen 1, trace list | `/runs/:runId`: placeholder |
 |---|---|
-| ![runs](images/dashboard/scaffold-runs.png) | ![run detail](images/dashboard/scaffold-run-detail.png) |
+| ![trace list](images/dashboard/trace-list.png) | ![run detail](images/dashboard/scaffold-run-detail.png) |
 
 ---
 
@@ -24,7 +24,7 @@ routing and the API wiring end to end.
 
   | Path | Screen | Today |
   |---|---|---|
-  | `/` | Screen 1, trace list | run count + latest 5 runs, linked |
+  | `/` | Screen 1, trace list | the full trace list (§4) |
   | `/runs/:runId` | Screen 2, trace detail | run header from `GET /runs/{id}`, blame-scale legend |
   | anything else | not found | link back |
 
@@ -174,24 +174,99 @@ Docker is `CT-3.6.1`.
 
 ---
 
-## 4. Verification
+## 4. Screen 1: trace list (CT-3.4)
+
+![filtered trace list](images/dashboard/trace-list-filtered.png)
+
+**Table (3.4.1).** Columns:
+
+- run (short id, a link; full id on hover);
+- test case name, or "ad hoc";
+- outcome (✓ Correct / ✕ Wrong / ○ Not checked);
+- run status (● Completed / ! Pipeline error / …);
+- injected failure;
+- **started** (local time) and **duration** (right-aligned, tabular figures, "< 1 ms" for the toy pipeline);
+- created by.
+
+It shows 25 rows a page, with "26–50 of 60" and Previous / Next.
+
+**Opening a run (3.4.2).**
+
+- Clicking anywhere on a row opens `/runs/:runId`, client-side.
+- Cmd/Ctrl-click opens it in a new tab.
+- The run id is a real link, so keyboard users can Tab to it and press Enter.
+- Back returns to the same filtered, sorted page.
+
+**Filtering and sorting (3.4.3).**
+
+Filters, in one row above the table:
+
+- **Outcome:** All / ✕ Wrong / ✓ Correct;
+- **Status:** run status;
+- **Injected failure:** any of the five types;
+- **From / To:** local calendar days, both inclusive;
+- **Clear filters (n)**.
+
+Clicking the **Started** or **Duration** header sorts by it: the same header
+flips the order, and a new column starts descending. The header shows
+▲/▼ and sets `aria-sort`; runs without a duration sort last.
+
+**All of it is server-side and lives in the URL:**
+
+- **Link:** `/?outcome=wrong&failure=stale_retrieval&from=2026-12-01&sort=duration_ms&order=asc&page=2`
+  can be bookmarked or shared, and the back button undoes a filter change.
+- **Code:** `src/lib/runQuery.js` (pure, tested) converts
+  URL ⇄ state ⇄ API parameters.
+- **Bad values:** invalid URL values fall back to defaults, and an inverted
+  date range drops its end.
+- **Page reset:** a filter change goes back to page 1.
+
+**States:**
+
+- skeleton rows on first load; the previous page stays visible (dimmed,
+  `aria-busy`) while the next one loads;
+- "No runs match these filters" with a Clear button;
+- "No runs on page N" for a stale page number;
+- "No runs yet" with the command to create one;
+- an error with Retry and a hint;
+- a **Refresh** button for runs created elsewhere.
+
+**Backend: `GET /runs` additions** (all optional; the defaults keep the
+original newest-first behaviour):
+
+| Parameter | Meaning |
+|---|---|
+| `is_correct=true\|false` | outcome |
+| `started_from` / `started_to` | ISO datetimes; from inclusive, to exclusive; no offset → UTC. `from >= to` → 422. The dashboard sends local midnights, with `to` = the day after the chosen end day |
+| `sort=started_at\|duration_ms` | default `started_at` |
+| `order=desc\|asc` | default `desc`; missing durations last, ties newest first then `run_id` |
+
+Every item (and `GET /runs/{id}`) now carries `test_case_name`, joined from
+`test_cases` (null for ad-hoc runs). Tests: `tests/test_api.py` (CT-3.4.3
+section), which puts its runs in January 2001 so assertions are exact on
+any database.
+
+---
+
+## 5. Verification
 
 | What | How |
 |---|---|
-| Unit (27 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting |
+| Unit (36 tests) | `npm test`: route matching, encoding and round-trips; every client endpoint's method/URL/params/timeouts; error mapping for every kind incl. 422 flattening; token values, contrast and CSS↔JS agreement; formatting; trace-list URL ⇄ state ⇄ API params (defaults, invalid values, inclusive end day across month ends) |
+| Backend | `tests/test_api.py`: invalid sort/date params → 422 (no DB); outcome filter, date range bounds, both sorts incl. missing durations, filters + sort + pagination together, `test_case_name` in list and detail (Postgres) |
 | Lint | `npm run lint` (CI). Authored offline against ESLint's full core-recommended rule set; the react-hooks / react-refresh plugins run in CI |
-| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Checked: list page, client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), and the `X-API-Key` header on every authenticated request. Screenshots above. |
+| Browser | During development the app was bundled (React 19.2.8) and driven in headless Chromium against a mock API, with no console errors under StrictMode. Scaffold: client-side navigation without a page reload, back/forward, deep link, 404 run, unknown route, API down (status pill + hint), `X-API-Key` on every authenticated request. Trace list (60 mock runs): default order, both sorts both ways, every filter, the date range sent as local midnights with an exclusive end, page reset on filter change, back undoing a filter, deep links restoring the controls, both empty states, pagination, row click and keyboard opening Screen 2 and back returning to the same page. Screenshots above. |
 
 Manual check against the real API: start it and the dashboard (README), then
 open `/`. You should see "● API connected" and your runs; click one.
 
 ---
 
-## 5. Open items → schedule
+## 6. Open items → schedule
 
 | Item | Where |
 |---|---|
-| Real trace list: table, status/timestamp/duration, filters, sorting | `CT-3.4` |
+| Show each run's root cause / predicted failure type in the list (needs the latest replay batch per run in `GET /runs`) | after `CT-3.5` |
 | D3 flow bar coloured with `blameColor`, root-cause card with explanation + citations, "Replay with fix" | `CT-3.5` |
 | Dark theme (its own validated steps, not an automatic flip) | later |
 | Docker service for the dashboard | `CT-3.6.1` |

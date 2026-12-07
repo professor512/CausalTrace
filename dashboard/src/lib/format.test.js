@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { correctness, formatDuration, formatPercent, formatTimestamp, runStatus, shortId } from './format.js'
+import {
+  correctness, failureLabel, formatDuration, formatPercent, formatTimestamp, rangeLabel, runStatus, shortId,
+} from './format.js'
 
 test('durations', () => {
   assert.equal(formatDuration(null), '—')
@@ -38,4 +40,14 @@ test('status never relies on color alone', () => {
     const r = runStatus(s)
     assert.ok(r.icon && r.label && r.tone, String(s))
   }
+})
+
+test('failure labels and range labels', () => {
+  assert.equal(failureLabel('stale_retrieval'), 'Stale retrieval')
+  assert.equal(failureLabel('hallucinated_tool_arg'), 'Hallucinated tool argument')
+  assert.equal(failureLabel(null), '—')
+  assert.equal(failureLabel('new_type'), 'new_type')
+  assert.equal(rangeLabel(0, 25, 29), '1–25 of 29')
+  assert.equal(rangeLabel(25, 4, 29), '26–29 of 29')
+  assert.equal(rangeLabel(0, 0, 0), '0 of 0')
 })

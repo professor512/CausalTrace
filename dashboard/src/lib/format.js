@@ -54,3 +54,22 @@ export function runStatus(status) {
       return { tone: 'neutral', icon: '?', label: status || 'Unknown' }
   }
 }
+
+// Failure-type labels, as in classifier/taxonomy.py titles.
+const FAILURE_LABELS = {
+  hallucinated_tool_arg: 'Hallucinated tool argument',
+  schema_mismatch: 'Schema mismatch',
+  stale_retrieval: 'Stale retrieval',
+  context_truncation: 'Context truncation',
+  other: 'Other',
+}
+export function failureLabel(type) {
+  if (!type) return '—'
+  return FAILURE_LABELS[type] ?? type
+}
+
+// "Showing 26–29 of 29"
+export function rangeLabel(offset, count, total) {
+  if (!total || !count) return `0 of ${total || 0}`
+  return `${offset + 1}–${offset + count} of ${total}`
+}
