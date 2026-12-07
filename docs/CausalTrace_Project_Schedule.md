@@ -28,7 +28,7 @@
 | Phase 0 | Setup & Planning | Pre-M1 | Done | 100% |
 | Phase 1 | Foundation — instrumentation, toy pipeline, trace storage | M1–M2 | Done | 100% |
 | Phase 2 | Causal / counterfactual replay engine | M3–M4 | Done | 100% |
-| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 93% (3.1, 3.3–3.6 done; 3.2: 4/5 + 3.2.4 in progress: 25/27) |
+| Phase 3 | Failure classifier, explanation generator, dashboard v1 | M5–M6 | In Progress | 96% (all done except CT-3.2.4 human eval, in progress: 26/27) |
 | Phase 4 | Drill-down panel, evaluation, refinement | M7–M8 | Not Started | 0% |
 | Phase 5 | Paper, polish, pitch, buffer | M9–M10 | Not Started | 0% |
 
@@ -349,8 +349,8 @@ section's.
   Status: Done | Owner: | Notes: README "Getting Started" = the CI steps (clone, docker compose up, smoke test, open :8080), plus optional .env settings and the dev workflow
 
 ### 3.7 Phase 3 Wrap-up
-- [ ] `CT-3.7.1` Milestone demo: full flow from run list → trace detail → colored DAG → root-cause explanation → replay-with-fix
-  Status: Not Started | Owner: | Notes:
+- [x] `CT-3.7.1` Milestone demo: full flow from run list → trace detail → colored DAG → root-cause explanation → replay-with-fix
+  Status: Done | Owner: | Notes: scripts/phase3_demo.py (prepares a correct run + one per failure type, replayed/classified/explained and checked against ground truth; leaves the hero un-replayed for the live Replay with fix; prints the walk-through) + docs/CausalTrace_Phase3_Milestone_Demo.md (script, recorded run, acceptance checklist, limits, troubleshooting); rehearsed on the real stack in CI on every PR
 
 ---
 
