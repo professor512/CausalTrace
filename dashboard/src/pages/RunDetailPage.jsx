@@ -9,7 +9,9 @@ import Pill from '../components/Pill.jsx'
 import RootCauseCard from '../components/RootCauseCard.jsx'
 import { ErrorState, Loading } from '../components/States.jsx'
 import { describeNode, explanationFor, flowEdges, flowNodes, roleLabel, verdictSummary } from '../lib/flow.js'
+import { parseRunSearch } from '../lib/drilldown.js'
 import { correctness, failureLabel, formatDuration, formatTimestamp, runStatus } from '../lib/format.js'
+import { useLocation } from '../router/history.js'
 import Link from '../router/Link.jsx'
 import { paths } from '../routes.js'
 
@@ -39,8 +41,16 @@ export default function RunDetailPage({ runId }) {
   const summary = verdictSummary(batch, nodes)
   const explanation = explanationFor(explanationsQ.data?.items, batch?.replay_batch_id)
 
+  // ?agent=<role>: coming back from Screen 3 keeps that agent selected (CT-4.1.7)
+  const { search } = useLocation()
+  const { agent: fromAgent } = parseRunSearch(search)
   const [picked, setPicked] = useState(null)
-  const selected = nodes.find((n) => n.id === picked) ?? nodes.find((n) => n.isPrimary) ?? null
+  const selected =
+    nodes.find((n) => n.id === picked) ??
+    nodes.find((n) => n.role === fromAgent) ??
+    nodes.find((n) => n.isPrimary) ??
+    null
+  const agentHref = (role) => paths.agent(runId, role, { batch: batch?.replay_batch_id })
 
   const [corrector, setCorrector] = useState('reference')
   const replay = useAction((api, body) => api.replayRun(runId, body))
@@ -148,13 +158,13 @@ export default function RunDetailPage({ runId }) {
             {selected && (
               <div className="ct-selection" aria-live="polite">
                 <span>{describeNode(selected)}.</span>
-                <Link to={paths.agent(runId, selected.role)} className="ct-button">
-                  View {roleLabel(selected.role)} inputs →
+                <Link to={agentHref(selected.role)} className="ct-button">
+                  Open {roleLabel(selected.role)} details →
                 </Link>
               </div>
             )}
 
-            {batch && <BlameTable nodes={nodes} />}
+            {batch && <BlameTable nodes={nodes} hrefFor={agentHref} />}
           </Card>
 
           {!batchLoading && (
@@ -166,6 +176,7 @@ export default function RunDetailPage({ runId }) {
               nodes={nodes}
               explanation={explanation}
               explain={{ ...explain, run: generate }}
+              agentHref={agentHref}
             />
           )}
         </>

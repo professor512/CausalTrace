@@ -151,5 +151,9 @@ export function createApiClient({ baseURL = '/api', apiKey = '', timeoutMs = DEF
     listExplanations: (runId, params = {}, opts) => get(`/runs/${id(runId, 'runId')}/explanations`, params, opts),
     getExplanation: (runId, explanationId, opts) =>
       get(`/runs/${id(runId, 'runId')}/explanations/${id(explanationId, 'explanationId')}`, undefined, opts),
+
+    // agent drill-down, Screen 3 (CT-4.1); replay_batch_id defaults to the newest
+    getAgent: (runId, role, params = {}, opts) =>
+      get(`/runs/${id(runId, 'runId')}/agents/${id(role, 'role')}`, params, opts),
   }
 }

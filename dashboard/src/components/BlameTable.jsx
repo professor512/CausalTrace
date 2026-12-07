@@ -1,7 +1,9 @@
 import { formatPercent } from '../lib/format.js'
+import Link from '../router/Link.jsx'
 
-// The flow bar's data as a table (accessibility / exact values).
-export default function BlameTable({ nodes }) {
+// The flow bar's data as a table (accessibility / exact values). Agent names
+// link to Screen 3 when `hrefFor(role)` is given.
+export default function BlameTable({ nodes, hrefFor }) {
   return (
     <details className="ct-details">
       <summary>Show as table</summary>
@@ -20,7 +22,7 @@ export default function BlameTable({ nodes }) {
             {nodes.map((n) => (
               <tr key={n.id}>
                 <th scope="row">
-                  {n.label}
+                  {hrefFor ? <Link to={hrefFor(n.role)}>{n.label}</Link> : n.label}
                   {n.isRoot ? ' (root cause)' : ''}
                 </th>
                 <td className="ct-num">{n.blameText}</td>
